@@ -9,6 +9,8 @@ jobs:
   deploy:
     if: github.repository == 'keycasey/Neon-Goals-UI'
     runs-on: self-hosted
+    env:
+      VITE_GA_MEASUREMENT_ID: ${{ vars.VITE_GA_MEASUREMENT_ID }}
     steps:
       - name: Deploy
         run: |
