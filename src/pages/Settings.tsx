@@ -9,9 +9,10 @@ import { UsageMeter } from '@/components/billing/UsageMeter';
 import { ApiAccessGate } from '@/components/billing/ApiAccessGate';
 import { cn } from '@/lib/utils';
 import { usersService } from '@/services/usersService';
+import { ConnectedApps } from '@/components/settings/ConnectedApps';
 import type { SettingsOptions } from '@/types/goals';
 
-type SettingsTab = 'profile' | 'appearance' | 'chat' | 'notifications' | 'billing' | 'developer' | 'data';
+type SettingsTab = 'profile' | 'appearance' | 'chat' | 'notifications' | 'billing' | 'developer' | 'connected-apps' | 'data';
 
 const TABS: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
   { id: 'profile', label: 'Profile', icon: <User className="w-4 h-4" /> },
@@ -20,6 +21,7 @@ const TABS: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
   { id: 'notifications', label: 'Notifications', icon: <Bell className="w-4 h-4" /> },
   { id: 'billing', label: 'Billing', icon: <CreditCard className="w-4 h-4" /> },
   { id: 'developer', label: 'Developer', icon: <Code className="w-4 h-4" /> },
+  { id: 'connected-apps', label: 'Connected Apps', icon: <Code className="w-4 h-4" /> },
   { id: 'data', label: 'Data & Privacy', icon: <Database className="w-4 h-4" /> },
 ];
 
@@ -467,6 +469,8 @@ const Settings = () => {
                       </div>
                     </div>
                   )}
+
+                  {activeTab === 'connected-apps' && <ConnectedApps />}
 
                   {/* Data & Privacy */}
                   {activeTab === 'data' && (
