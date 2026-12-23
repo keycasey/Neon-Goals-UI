@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Github, Chrome as ChromeIcon, Mail, Copy, Check } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useGoalsStore } from '@/store/useGoalsStore';
 import { API_BASE_URL } from '@/lib/apiConfig';
@@ -19,7 +19,8 @@ const Login = () => {
   const { user, setUser, setDemoMode } = useAuthStore();
   const { fetchGoals } = useGoalsStore();
   const navigate = useNavigate();
-  const [authMode, setAuthMode] = useState<AuthMode>('oauth');
+  const [searchParams] = useSearchParams();
+  const [authMode, setAuthMode] = useState<AuthMode>(() => searchParams.get('method') === 'email' ? 'login' : 'oauth');
   const [verifyEmail, setVerifyEmail] = useState('');
   const [verifyToken, setVerifyToken] = useState<string | undefined>('');
 
