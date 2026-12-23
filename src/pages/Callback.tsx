@@ -4,6 +4,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { handleGitHubCallback } from '@/services/githubAuth';
 
 const Callback = () => {
+  const [googleToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('token'));
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { setUser } = useAuthStore();
@@ -12,7 +13,10 @@ const Callback = () => {
 
   useEffect(() => {
     const handleCallback = async () => {
-      const token = searchParams.get('token');
+      const token = googleToken ?? searchParams.get('token');
+      if (googleToken && window.location.hash) {
+        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      }
       const errorParam = searchParams.get('error');
       const errorDescription = searchParams.get('error_description');
 
@@ -44,7 +48,7 @@ const Callback = () => {
     };
 
     handleCallback();
-  }, [searchParams, navigate, setUser]);
+  }, [googleToken, searchParams, navigate, setUser]);
 
   return (
     <div className="min-h-screen bg-background grid-bg flex items-center justify-center p-4">
@@ -61,7 +65,7 @@ const Callback = () => {
               Signing you in...
             </h2>
             <p className="text-muted-foreground">
-              Connecting to GitHub
+              Verifying your account
             </p>
           </>
         )}
