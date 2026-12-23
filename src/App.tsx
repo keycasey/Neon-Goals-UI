@@ -20,6 +20,7 @@ import { FloatingBackButton } from "@/components/ui/FloatingBackButton";
 import { UpgradeModal } from "@/components/billing/UpgradeModal";
 import { Outlet } from "react-router-dom";
 import Index from "./pages/Index";
+import Workroom from "./pages/Workroom";
 import Login from "./pages/Login";
 import Callback from "./pages/Callback";
 import Settings from "./pages/Settings";
@@ -65,6 +66,7 @@ const MainLayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const isGoalRoute = location.pathname.startsWith('/goals/');
+  const isWorkroomRoute = location.pathname === "/workroom";
   const isSettingsRoute = location.pathname === '/settings';
   const isChatMinimized = useViewStore((state) => state.isChatMinimized);
   const toggleChatMinimized = useViewStore((state) => state.toggleChatMinimized);
@@ -92,7 +94,7 @@ const MainLayout = () => {
             setAccountDropdownOpen={setAccountDropdownOpen}
           />
         )}
-        {!isSettingsRoute && (
+        {!isSettingsRoute && !isWorkroomRoute && (
           <ChatSidebar
             mode={isGoalRoute ? "goal" : "creation"}
             goalId={isGoalRoute ? location.pathname.split('/')[2] : undefined}
@@ -197,6 +199,7 @@ const AppContent = () => {
     <Routes>
       <Route element={<MainLayout />}>
         <Route path="/" element={<Index />} />
+        <Route path="/workroom" element={<Workroom />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/goals/:goalId" element={<GoalDetailPageWrapper />} />
         <Route path="*" element={<NotFound />} />

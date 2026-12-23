@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Menu,
@@ -15,6 +15,7 @@ import {
   CalendarCheck2,
   Sparkles,
   ListChecks,
+  BriefcaseBusiness,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useViewStore } from '@/store/useViewStore';
@@ -306,6 +307,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
             Categories
           </p>
+          <NavLink
+            to="/workroom"
+            onClick={() => { if (isMobile) setSidebarOpen(false); }}
+            className={({ isActive }) => cn(
+              "flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-sidebar-accent/50",
+              isActive && "bg-sidebar-accent neon-border",
+            )}
+          >
+            <BriefcaseBusiness aria-hidden="true" className="h-5 w-5" />
+            <span className="font-medium">Workroom</span>
+          </NavLink>
           {categories.map((category) => (
             <button
               key={category.id}
