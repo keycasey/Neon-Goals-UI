@@ -1,25 +1,36 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '@/store/useAuthStore';
 import { handleGitHubCallback } from '@/services/githubAuth';
 
 const Callback = () => {
+  const [googleToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('token'));
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const errorCode = searchParams.get('error');
+  const emailAccount = errorCode === 'google_existing_email';
+  const accountCollision = emailAccount || errorCode === 'google_existing_account';
   const { setUser } = useAuthStore();
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const handleCallback = async () => {
-      const token = searchParams.get('token');
+      const token = googleToken ?? searchParams.get('token');
+      if (googleToken && window.location.hash) {
+        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      }
       const errorParam = searchParams.get('error');
       const errorDescription = searchParams.get('error_description');
 
       if (errorParam) {
         setStatus('error');
-        setError(errorDescription || errorParam);
-        setTimeout(() => navigate('/login'), 3000);
+        setError(accountCollision
+          ? emailAccount
+            ? 'You already have a Neon Goals account with this email. Choose Sign in with email and enter your Neon Goals password. If you don’t remember it, choose Forgot password.'
+            : 'You already have a Neon Goals account with this email. Use the sign-in method you used to create it, such as GitHub.'
+          : errorDescription || errorParam);
+        if (!accountCollision) setTimeout(() => navigate('/login'), 3000);
         return;
       }
 
@@ -44,7 +55,7 @@ const Callback = () => {
     };
 
     handleCallback();
-  }, [searchParams, navigate, setUser]);
+  }, [googleToken, searchParams, navigate, setUser, accountCollision, emailAccount]);
 
   return (
     <div className="min-h-screen bg-background grid-bg flex items-center justify-center p-4">
@@ -61,7 +72,7 @@ const Callback = () => {
               Signing you in...
             </h2>
             <p className="text-muted-foreground">
-              Connecting to GitHub
+              Verifying your account
             </p>
           </>
         )}
@@ -95,9 +106,13 @@ const Callback = () => {
             <p className="text-muted-foreground mb-4">
               {error || 'Something went wrong'}
             </p>
-            <p className="text-sm text-muted-foreground">
-              Redirecting back to login...
-            </p>
+            {accountCollision ? (
+              <Link className="inline-flex rounded-lg bg-primary px-4 py-2 text-primary-foreground" to={emailAccount ? '/login?method=email' : '/login'}>
+                {emailAccount ? 'Sign in with email' : 'Back to sign-in options'}
+              </Link>
+            ) : (
+              <p className="text-sm text-muted-foreground">Redirecting back to login...</p>
+            )}
           </>
         )}
       </div>
