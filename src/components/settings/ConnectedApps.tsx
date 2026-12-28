@@ -1,4 +1,5 @@
 import { ProjectLinks } from './ProjectLinks';
+import { WorkroomPilotSettings } from './WorkroomPilotSettings';
 import { TeamAccess } from './TeamAccess';
 import { useEffect, useState } from 'react';
 import { apiClient } from '@/services/apiClient';
@@ -71,6 +72,7 @@ export function ConnectedApps() {
         </li>)}
       </ul>}
       <TeamAccess />
+      {import.meta.env.VITE_WORKROOM_OWNER_PAIRING_ENABLED === "true" && <WorkroomPilotSettings />}
       {import.meta.env.VITE_WORKROOM_PROJECTS_ENABLED === "true" && <ProjectLinks />}
     </section>
   );

@@ -1,0 +1,59 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { apiClient } from '@/services/apiClient';
+import { useAuthStore } from '@/store/useAuthStore';
+import { WorkroomOwnerPairing } from './WorkroomOwnerPairing';
+
+const state = useAuthStore.getState();
+const endpoint = '/team-access/projects/pilot/pairing';
+const view = () => ({
+  transactionId:'9d90d45c-1b97-4720-8ca1-0c22ed083899',
+  phrase:'0123-4567-89ab-cdef',
+  scopeLabel:'Private Workroom pilot',
+  expiresAt:new Date(Date.now()+60_000).toISOString(),
+});
+
+beforeEach(()=>{
+  useAuthStore.setState({isDemoMode:false,user:{id:'fixture-owner'} as never});
+});
+afterEach(()=>{
+  vi.restoreAllMocks();
+  useAuthStore.setState(state);
+});
+
+it('requires explicit browser actions, sends no phrase, and clears it after completion',async()=>{
+  const pending = view();
+  const post = vi.spyOn(apiClient,'post').mockResolvedValueOnce(pending).mockResolvedValueOnce({paired:true});
+  render(<WorkroomOwnerPairing/>);
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Begin owner pairing'}));
+  await screen.findByText(pending.phrase);
+  expect(post).toHaveBeenNthCalledWith(1,endpoint+'/begin',{action:'begin_owner_pairing'});
+  expect(post).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button',{name:'The phrases match. Finish pairing'}));
+  await screen.findByText('Owner paired. No team, worker, or project access was created.');
+  expect(post).toHaveBeenNthCalledWith(2,endpoint+'/complete',{
+    action:'complete_owner_pairing',transactionId:pending.transactionId,
+  });
+  expect(screen.queryByText(pending.phrase)).toBeNull();
+});
+
+it('refuses extra data, hides the flow in demo mode, and drops the view on account switch',async()=>{
+  const pending = view();
+  const post = vi.spyOn(apiClient,'post')
+    .mockResolvedValueOnce({...pending,ownerRef:'must-not-render'})
+    .mockResolvedValueOnce(pending);
+  render(<WorkroomOwnerPairing/>);
+  fireEvent.click(screen.getByRole('button',{name:'Begin owner pairing'}));
+  await screen.findByRole('status');
+  expect(screen.queryByText('must-not-render')).toBeNull();
+  expect(screen.queryByText(pending.phrase)).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Begin owner pairing'}));
+  await screen.findByText(pending.phrase);
+  act(()=>useAuthStore.setState({user:{id:'another-fixture-owner'} as never}));
+  expect(screen.queryByText(pending.phrase)).toBeNull();
+  expect(screen.queryByRole('button',{name:'The phrases match. Finish pairing'})).toBeNull();
+  act(()=>useAuthStore.setState({isDemoMode:true}));
+  await waitFor(()=>expect(screen.queryByRole('region',{name:'Workroom owner pairing'})).toBeNull());
+  expect(post).toHaveBeenCalledTimes(2);
+});
