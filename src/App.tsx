@@ -2,8 +2,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, useParams, Navigate, useNavigate, useLocation, useSearchParams } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { BrowserRouter, Routes, Route, useParams, useMatch, Navigate, useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useViewStore } from "@/store/useViewStore";
 import { useGoalsStore } from "@/store/useGoalsStore";
@@ -16,7 +16,6 @@ import { Header } from "@/components/layout/Header";
 import { AccountDropdown } from "@/components/auth/AccountDropdown";
 import { GoalDetailView } from "@/components/goals/GoalDetailView";
 import { ChatSidebar } from "@/components/chat/ChatSidebar";
-import { FloatingBackButton } from "@/components/ui/FloatingBackButton";
 import { UpgradeModal } from "@/components/billing/UpgradeModal";
 import { Outlet } from "react-router-dom";
 import Index from "./pages/Index";
@@ -27,8 +26,8 @@ import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
 import { apiClient } from "./services/apiClient";
 import { authService } from "./services/authService";
-import { toast } from "sonner";
-import { resolveGoalForRoute } from "./lib/goalRouteSelection";
+import { isBillingEnabled } from "@/services/billingService";
+import { findGoalById, visibleGoalId } from "./lib/goalRouteSelection";
 
 const queryClient = new QueryClient();
 
@@ -61,17 +60,37 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
+function useVisibleGoalId(routeGoalId: string | undefined) {
+  const currentGoalId = useViewStore(state => state.currentGoalId);
+  const drilldownRootId = useViewStore(state => state.goalNavigationStack[0]);
+  return visibleGoalId(routeGoalId, currentGoalId, drilldownRootId);
+}
+
 // Main layout that persists across routes
 const MainLayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const isGoalRoute = location.pathname.startsWith('/goals/');
+  const goalRoute = useMatch('/goals/:goalId');
+  const isGoalRoute = !!goalRoute;
+  const displayedGoalId = useVisibleGoalId(goalRoute?.params.goalId);
   const isWorkroomRoute = location.pathname === "/workroom";
   const isSettingsRoute = location.pathname === '/settings';
+  const isDemoMode = useAuthStore((state) => state.isDemoMode);
   const isChatMinimized = useViewStore((state) => state.isChatMinimized);
   const toggleChatMinimized = useViewStore((state) => state.toggleChatMinimized);
   const closeGoal = useViewStore((state) => state.closeGoal);
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
+
+  const setSidebarOpen = useViewStore(state => state.setSidebarOpen);
+  useLayoutEffect(() => {
+    // Direct links may never mount Today. Only reset on breakpoint changes,
+    // not when a mobile keyboard or address bar resizes the viewport.
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const sync = () => setSidebarOpen(desktop.matches);
+    sync();
+    desktop.addEventListener('change', sync);
+    return () => desktop.removeEventListener('change', sync);
+  }, [setSidebarOpen]);
 
   // Don't render layout for auth pages
   if (['/login', '/auth/callback'].includes(location.pathname)) {
@@ -97,18 +116,13 @@ const MainLayout = () => {
         {!isSettingsRoute && !isWorkroomRoute && (
           <ChatSidebar
             mode={isGoalRoute ? "goal" : "creation"}
-            goalId={isGoalRoute ? location.pathname.split('/')[2] : undefined}
+            goalId={displayedGoalId}
             isMinimized={isChatMinimized}
             onToggleMinimize={toggleChatMinimized}
+            onBackFromGoal={handleBackFromGoal}
           />
         )}
         <Outlet />
-
-        {/* Floating back button for mobile goal view */}
-        <FloatingBackButton
-          isVisible={isGoalRoute}
-          onClick={handleBackFromGoal}
-        />
 
         {/* Account dropdown - rendered outside header for full viewport height */}
         {!isSettingsRoute && (
@@ -119,7 +133,7 @@ const MainLayout = () => {
         )}
 
         {/* Global UpgradeModal */}
-        <UpgradeModal />
+        {!isDemoMode && isBillingEnabled() && <UpgradeModal />}
       </div>
     </ProtectedRoute>
   );
@@ -127,9 +141,20 @@ const MainLayout = () => {
 
 // Inner app component that initializes the store
 const AppContent = () => {
+  const theme = useAuthStore((state) =>
+    state.isDemoMode ? state.demoTheme : state.user ? state.settings.theme : 'miami-vice'
+  );
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    return () => { delete document.documentElement.dataset.theme; };
+  }, [theme]);
+
+  // A saved session can arrive before a cached profile. Keep the original
+  // protected URL until the profile check settles; login and OAuth stay public.
+  const [checkingSession, setCheckingSession] = useState(() => authService.isAuthenticated());
   const initializeApp = useAuthStore((state) => state.initializeApp);
   const logout = useAuthStore((state) => state.logout);
-  const user = useAuthStore((state) => state.user);
+  const userId = useAuthStore((state) => state.user?.id);
   const isDemoMode = useAuthStore((state) => state.isDemoMode);
   const fetchGoals = useGoalsStore((state) => state.fetchGoals);
   const fetchBilling = useBillingStore((state) => state.fetchBilling);
@@ -152,35 +177,35 @@ const AppContent = () => {
   }, [logout, navigate, location]);
 
   useEffect(() => {
-    initializeApp().then(() => {
-      if (useAuthStore.getState().user) {
+    initializeApp().finally(() => setCheckingSession(false)).then(() => {
+      const { user, isDemoMode } = useAuthStore.getState();
+      if (user) {
         fetchGoals();
-        fetchBilling();
+        if (!isDemoMode) fetchBilling();
       }
     });
   }, [initializeApp, fetchGoals, fetchBilling]);
 
   // AppContent stays mounted while the login route navigates into the app, so
-  // Lightweight user data must follow auth state instead of only the initial bootstrap.
+  // wait for session startup and follow identity, not cached profile object replacements.
   useEffect(() => {
-    if (user || isDemoMode) {
+    if (!checkingSession && (userId || isDemoMode)) {
       void fetchWishlist();
       void fetchTodos();
     }
-  }, [user, isDemoMode, fetchWishlist, fetchTodos]);
+  }, [checkingSession, userId, isDemoMode, fetchWishlist, fetchTodos]);
 
-  // Handle Stripe checkout success redirect — refetch billing + clean URL
+  // Checkout returns via a full navigation. Bootstrap fetches the actual plan;
+  // the return URL alone cannot confirm a subscription change.
   useEffect(() => {
     if (searchParams.get('checkout') === 'success') {
-      toast.success('Subscription activated! Your plan has been upgraded.', { duration: 5000 });
-      fetchBilling();
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev);
         next.delete('checkout');
         return next;
       });
     }
-  }, [searchParams, fetchBilling, setSearchParams]);
+  }, [searchParams, setSearchParams]);
 
   // Re-validate auth when app returns to foreground (e.g. mobile tab switch)
   useEffect(() => {
@@ -197,7 +222,7 @@ const AppContent = () => {
 
   return (
     <Routes>
-      <Route element={<MainLayout />}>
+      <Route element={checkingSession ? <p role="status">Checking session…</p> : <MainLayout />}>
         <Route path="/" element={<Index />} />
         <Route path="/workroom" element={<Workroom />} />
         <Route path="/settings" element={<Settings />} />
@@ -227,7 +252,8 @@ const GoalDetailPageWrapper = () => {
     };
   }, [goalId]);
 
-  const goal = resolveGoalForRoute(goals, goalId, currentGoalId);
+  const displayedGoalId = useVisibleGoalId(goalId);
+  const goal = displayedGoalId ? findGoalById(goals, displayedGoalId) : null;
 
   // Update store when URL changes (only sync from URL to store, not the reverse)
   useEffect(() => {

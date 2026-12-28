@@ -65,12 +65,12 @@ function transformGoal(goal: BackendGoal, subgoals: Goal[] = []): Goal {
     } as unknown as FinanceGoal;
   }
 
-  if (goal.type === 'action' && goal.actionData) {
+  if (goal.type === 'action') {
     return {
       ...goal,
       subgoals,
-      completionPercentage: goal.actionData.completionPercentage,
-      tasks: goal.actionData.tasks || [],
+      completionPercentage: goal.actionData?.completionPercentage ?? 0,
+      tasks: goal.actionData?.tasks ?? [],
     } as unknown as ActionGoal;
   }
 

@@ -21,8 +21,8 @@ export const aiGoalCreationService = {
   /**
    * Send message in goal creation flow
    */
-  async chat(message: string): Promise<GoalCreationResponse> {
-    return apiClient.post('/ai/goal-creation/chat', { message });
+  async chat(message: string, signal?: AbortSignal): Promise<GoalCreationResponse> {
+    return apiClient.post('/ai/goal-creation/chat', { message }, true, signal);
   },
 
   /**

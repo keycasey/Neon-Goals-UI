@@ -1,3 +1,4 @@
+import { balanceProgress } from '@/lib/progressCalculator';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -296,7 +297,7 @@ export const OverviewProjectionCard: React.FC<OverviewProjectionCardProps> = ({ 
                 {goalForecasts.length > 0 && (
                   <div className="space-y-2">
                     {goalForecasts.slice(0, 3).map((fc) => {
-                      const progress = Math.min((fc.currentBalance / fc.targetBalance) * 100, 100);
+                      const progress = balanceProgress(fc);
                       const dateLabel = fc.projectedCompletionDate
                         ? new Date(fc.projectedCompletionDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
                         : null;

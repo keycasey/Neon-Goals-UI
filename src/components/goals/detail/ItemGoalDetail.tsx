@@ -4,6 +4,7 @@ import { ExternalLink, Layers, Scan, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useViewStore } from '@/store/useViewStore';
 import { useGoalsStore } from '@/store/useGoalsStore';
+import { useAuthStore } from '@/store/useAuthStore';
 import { CandidateScanner } from '../scanner/CandidateScanner';
 import { ScannerPlaceholder } from '../ScannerPlaceholder';
 import { ScrapeStatusCard } from '../ScrapeStatusCard';
@@ -17,6 +18,7 @@ interface ItemGoalDetailProps {
 
 export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
   const { isChatMinimized } = useViewStore();
+  const isDemo = useAuthStore(state => state.isDemoMode);
   const { updateGoal, searchAndUpdateGoal, fetchGoals } = useGoalsStore();
   const [isScannerOpen, setIsScannerOpen] = useState(false);
 
@@ -184,8 +186,7 @@ export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
     const deniedIds = ((latestGoal as ItemGoal).deniedCandidates || []).map(c => c.id);
 
     const updatedCandidates = (latestGoal.candidates || []).filter(c =>
-      c.id !== latestGoal.selectedCandidateId &&
-      !deniedIds.includes(c.id)
+      (isDemo || c.id !== latestGoal.selectedCandidateId) && !deniedIds.includes(c.id)
     );
 
     // Simply update the shortlist - don't try to auto-select anything
@@ -202,7 +203,7 @@ export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
 
     const updatedCandidates = (latestGoal.candidates || []).filter(c =>
       !deniedIds.includes(c.id) &&
-      c.id !== latestGoal.selectedCandidateId
+      (isDemo || c.id !== latestGoal.selectedCandidateId)
     );
 
     updateGoal(latestGoal.id, {
@@ -231,7 +232,7 @@ export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
           <>
             <div data-scanner-open="true" style={{display: 'none'}} />
             <CandidateScanner
-              key={`${latestGoal.candidates.length}-${latestGoal.updatedAt || ''}`}
+              key={isDemo ? latestGoal.id : `${latestGoal.candidates.length}-${latestGoal.updatedAt || ''}`}
               candidates={latestGoal.candidates}
               selectedCandidateId={selectedCandidate?.id}
               shortlistedCandidates={(latestGoal as ItemGoal).shortlistedCandidates}
@@ -257,7 +258,11 @@ export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
          displayImage?.includes('unsplash.com') ||
          !selectedCandidate ||
          (!scrapeCompleted && (latestGoal.statusBadge === 'pending_search' || latestGoal.statusBadge === 'pending-search')) ? (
-          <ScannerPlaceholder
+          isDemo ? (
+            <div className="flex h-full items-center justify-center bg-muted/30 px-4 text-center text-sm text-muted-foreground">
+              {hasCandidates ? 'Sample candidates available' : 'No sample candidates for this item'}
+            </div>
+          ) : <ScannerPlaceholder
             status={
               !scrapeCompleted && (latestGoal.statusBadge === 'pending_search' || latestGoal.statusBadge === 'pending-search')
                 ? 'initiating'
@@ -341,7 +346,7 @@ export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
           <div className="flex flex-wrap items-end justify-between gap-4">
             {/* Price Section */}
             <div className="flex flex-col">
-              <p className="text-sm text-muted-foreground mb-1">Best Price</p>
+              <p className="text-sm text-muted-foreground mb-1">{isDemo ? 'Sample price' : 'Best Price'}</p>
               <p className="text-4xl font-heading font-bold neon-text-cyan">
                 ${displayPrice.toLocaleString()}
               </p>
@@ -349,7 +354,7 @@ export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
 
             {/* Available at Section */}
             <div className="flex flex-col justify-end text-center">
-              <p className="text-sm text-muted-foreground">Available at</p>
+              <p className="text-sm text-muted-foreground">{isDemo ? 'Sample retailer' : 'Available at'}</p>
               <p className="text-lg font-medium text-foreground">
                 {displayRetailer}
               </p>
@@ -369,19 +374,22 @@ export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
               </button>
             )}
 
-            {/* Buy button */}
-            <a
-              href={selectedCandidate?.url || latestGoal.retailerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                "flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-neon text-primary-foreground font-semibold transition-all hover:scale-105 neon-glow-cyan",
-                !hasCandidates && "col-span-2"
-              )}
-            >
-              Buy
-              <ExternalLink className="w-5 h-5" />
-            </a>
+            {isDemo ? (
+              <p className="text-sm text-muted-foreground">Purchases are not available in Demo Mode.</p>
+            ) : (
+              <a
+                href={selectedCandidate?.url || latestGoal.retailerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn(
+                  "flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-neon text-primary-foreground font-semibold transition-all hover:scale-105 neon-glow-cyan",
+                  !hasCandidates && "col-span-2"
+                )}
+              >
+                Buy
+                <ExternalLink className="w-5 h-5" />
+              </a>
+            )}
           </div>
         </motion.div>
 
@@ -433,7 +441,7 @@ export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
             <div className="p-3 rounded-lg bg-muted/30">
               <p className="text-muted-foreground">Status</p>
               <p className="text-foreground font-medium capitalize">
-                {latestGoal.statusBadge.replace('-', ' ').replace('_', ' ')}
+                {isDemo ? 'Stock not checked in Demo' : latestGoal.statusBadge.replace('-', ' ').replace('_', ' ')}
               </p>
             </div>
             <div className="p-3 rounded-lg bg-muted/30">
@@ -457,7 +465,9 @@ export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
 
         {/* Scrape Status Card - Shows when searching or has recent jobs */}
         <motion.div variants={itemVariants}>
-          <ScrapeStatusCard
+          {isDemo ? (
+            <p className="text-sm text-muted-foreground">Live product research is not available in Demo Mode.</p>
+          ) : <ScrapeStatusCard
             goal={latestGoal}
             onRefresh={() => searchAndUpdateGoal(latestGoal.id)}
             onScrapeComplete={async () => {
@@ -497,7 +507,7 @@ export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
               // Note: scrapeCompleted will be cleared when statusBadge changes from pending_search
               // or when a new scrape starts (see the status tracking useEffect)
             }}
-          />
+          />}
         </motion.div>
 
         {/* Component Matrix for Build View (Item subgoals) */}

@@ -1,6 +1,9 @@
+import { ProductImage } from './ProductImage';
+import { useAuthStore } from '@/store/useAuthStore';
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { ExternalLink, Trash2, Archive, TrendingDown, Package, Search, RefreshCw } from 'lucide-react';
+import { ExternalLink, TrendingDown, Package, Search, RefreshCw } from 'lucide-react';
+import { GoalCardActions } from './GoalCardActions';
 import { cn } from '@/lib/utils';
 import type { ItemGoal } from '@/types/goals';
 import { ScannerPlaceholder } from './ScannerPlaceholder';
@@ -32,6 +35,7 @@ export const ItemGoalCard: React.FC<ItemGoalCardProps> = ({
   onSearch,
   animationIndex,
 }) => {
+  const isDemo = useAuthStore(state => state.isDemoMode);
   const { goals } = useGoalsStore();
   const [isSearching, setIsSearching] = useState(false);
 
@@ -108,7 +112,7 @@ export const ItemGoalCard: React.FC<ItemGoalCardProps> = ({
             signalCount={0}
             className="h-full"
           />
-        ) : !latestGoal.productImage ||
+        ) : (!latestGoal.productImage && !selectedCandidateImage) ||
            (!hasValidSelection && !selectedCandidateImage && (!latestGoal.candidates || latestGoal.candidates.length === 0)) ? (
           <ScannerPlaceholder
             status={
@@ -123,79 +127,39 @@ export const ItemGoalCard: React.FC<ItemGoalCardProps> = ({
           />
         ) : (
           <>
-            <img
+            <ProductImage
               src={hasValidSelection && selectedCandidateImage ? selectedCandidateImage : latestGoal.productImage}
               alt={latestGoal.title}
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-background/80 to-transparent" />
 
-            {/* TARGET ACQUIRED overlay on product image */}
-            <div className="absolute inset-0 flex items-center justify-center">
-              <motion.div
-                animate={{
-                  boxShadow: [
-                    '0 0 20px rgba(0, 240, 255, 0.5)',
-                    '0 0 60px rgba(0, 240, 255, 0.8)',
-                    '0 0 20px rgba(0, 240, 255, 0.5)',
-                  ],
-                  scale: [1, 1.05, 1],
-                }}
-                transition={{
-                  duration: 1.5,
-                  repeat: Infinity,
-                  ease: 'easeInOut',
-                }}
-                className="px-4 py-2 rounded-lg bg-background/70 backdrop-blur-sm border border-primary/50"
-              >
-                <motion.span
-                  animate={{ opacity: [0.7, 1, 0.7] }}
-                  transition={{
-                    duration: 1.5,
-                    repeat: Infinity,
-                    ease: 'easeInOut',
-                  }}
-                  className="font-mono font-bold text-sm tracking-wider text-primary neon-text-cyan block"
-                >
-                  TARGET ACQUIRED
-                </motion.span>
-              </motion.div>
-            </div>
+            {hasValidSelection && (
+              <span className="absolute bottom-3 left-3 rounded-lg border border-primary/30 bg-background/90 px-3 py-1 text-xs font-medium text-primary">
+                Option selected
+              </span>
+            )}
           </>
         )}
 
-        {/* Quick Actions - absolute top-right, doesn't affect layout */}
-        <div className="absolute top-3 right-3 z-20 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          {latestGoal.status !== 'archived' && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onArchive(latestGoal.id); }}
-              className="p-3 rounded-lg bg-background/80 backdrop-blur-sm text-muted-foreground hover:text-warning transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
-              aria-label="Archive"
-            >
-              <Archive className="w-4 h-4" />
-            </button>
-          )}
-          <button
-            onClick={(e) => { e.stopPropagation(); onDelete(latestGoal.id); }}
-            className="p-3 rounded-lg bg-background/80 backdrop-blur-sm text-muted-foreground hover:text-destructive transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
-            aria-label="Delete"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
       </div>
 
       {/* Content */}
       <div className="p-4">
-        <h3 className="font-heading font-semibold text-foreground truncate mb-1">
-          {latestGoal.title}
-        </h3>
-        <p className="text-sm text-muted-foreground truncate mb-3">
-          {latestGoal.description}
-        </p>
+        <div className="mb-3 flex flex-wrap items-start gap-2">
+          <div className="min-w-0 grow basis-44">
+            <h3 className="font-heading font-semibold text-foreground break-words mb-1">
+              {latestGoal.title}
+            </h3>
+            <p className="text-sm text-muted-foreground truncate">
+              {latestGoal.description}
+            </p>
+          </div>
+          <GoalCardActions goal={latestGoal} onArchive={onArchive} onDelete={onDelete} />
+        </div>
 
         {/* Search Button - styled as searching badge when in searching state */}
-        {onSearch && (
+        {!isDemo && onSearch && (
           <button
             onClick={handleSearch}
             disabled={isSearching || isSearchingState}
@@ -231,13 +195,13 @@ export const ItemGoalCard: React.FC<ItemGoalCardProps> = ({
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs text-muted-foreground">
-                    Best price at
+                    {isDemo ? 'Sample price at' : 'Best price at'}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {latestGoal.retailerName}
                   </p>
                 </div>
-                <a
+                {!isDemo && <a
                   href={latestGoal.retailerUrl}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -246,7 +210,7 @@ export const ItemGoalCard: React.FC<ItemGoalCardProps> = ({
                 >
                   Buy
                   <ExternalLink className="w-4 h-4" />
-                </a>
+                </a>}
               </div>
             </>
           ) : (

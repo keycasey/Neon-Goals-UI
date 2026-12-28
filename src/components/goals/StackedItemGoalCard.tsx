@@ -1,6 +1,9 @@
+import { ProductImage } from './ProductImage';
+import { useAuthStore } from '@/store/useAuthStore';
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ExternalLink, Trash2, Archive, TrendingDown, Package, Clock, ChevronDown, ChevronUp, Layers } from 'lucide-react';
+import { TrendingDown, Package, Clock, ChevronDown, ChevronUp, Layers } from 'lucide-react';
+import { GoalCardActions } from './GoalCardActions';
 import { cn } from '@/lib/utils';
 import type { ItemGoal } from '@/types/goals';
 import { ScannerPlaceholder } from './ScannerPlaceholder';
@@ -39,6 +42,7 @@ export const StackedItemGoalCard = React.forwardRef<
   onArchive,
   animationIndex,
 }, ref) => {
+  const isDemo = useAuthStore(state => state.isDemoMode);
   const { goals: storeGoals } = useGoalsStore();
   const [isExpanded, setIsExpanded] = useState(false);
   const shouldAnimate = animationIndex >= 0;
@@ -142,7 +146,7 @@ export const StackedItemGoalCard = React.forwardRef<
             />
           ) : (
             <>
-              <img
+              <ProductImage
                 src={frontGoal.productImage}
                 alt={frontGoal.title}
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
@@ -172,7 +176,7 @@ export const StackedItemGoalCard = React.forwardRef<
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-xs text-muted-foreground">
-                      Best price for {goalsWithValidSelection} of {sortedGoals.length} items
+                      {isDemo ? 'Sample total' : 'Best price'} for {goalsWithValidSelection} of {sortedGoals.length} items
                     </p>
                   </div>
                   <button
@@ -227,7 +231,7 @@ export const StackedItemGoalCard = React.forwardRef<
                 exit={{ opacity: 0, x: -20, scale: 0.95 }}
                 transition={{ ...springConfig, delay: idx * 0.05 }}
                 onClick={() => onViewDetail(goal.id)}
-                className="glass-card p-3 flex items-center gap-3 cursor-pointer hover:neon-border transition-all group/item"
+                className="glass-card p-3 flex flex-wrap items-center gap-3 cursor-pointer hover:neon-border transition-all group/item"
               >
                 {/* Thumbnail */}
                 <div className="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0">
@@ -251,7 +255,7 @@ export const StackedItemGoalCard = React.forwardRef<
                       className="w-full h-full"
                     />
                   ) : (
-                    <img
+                    <ProductImage
                       src={goal.productImage}
                       alt={goal.title}
                       className="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-110"
@@ -260,8 +264,8 @@ export const StackedItemGoalCard = React.forwardRef<
                 </div>
 
                 {/* Info */}
-                <div className="flex-1 min-w-0">
-                  <h4 className="font-medium text-foreground truncate text-sm">
+                <div className="min-w-0 grow basis-32">
+                  <h4 className="font-medium text-foreground break-words text-sm">
                     {goal.title}
                   </h4>
                   <p className="text-xs text-muted-foreground truncate">
@@ -269,39 +273,12 @@ export const StackedItemGoalCard = React.forwardRef<
                   </p>
                 </div>
 
-                {/* Price + Actions stacked */}
-                <div className="flex flex-col items-end gap-1 flex-shrink-0 ml-auto">
-                  <div className="flex gap-1 opacity-0 group-hover/item:opacity-100 transition-opacity z-20">
-                    <a
-                      href={goal.retailerUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="p-1 rounded-md bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
-                      aria-label="Buy"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                    {goal.status !== 'archived' && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); onArchive(goal.id); }}
-                        className="p-1 rounded-md bg-muted/50 text-muted-foreground hover:text-warning transition-colors"
-                        aria-label="Archive"
-                      >
-                        <Archive className="w-3 h-3" />
-                      </button>
-                    )}
-                    <button
-                      onClick={(e) => { e.stopPropagation(); onDelete(goal.id); }}
-                      className="p-1 rounded-md bg-muted/50 text-muted-foreground hover:text-destructive transition-colors"
-                      aria-label="Delete"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
+                {/* Price and controls can wrap below the title on narrow cards. */}
+                <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
                   <p className="font-heading font-bold text-primary text-sm whitespace-nowrap">
                     ${goal.bestPrice.toLocaleString()}
                   </p>
+                  <GoalCardActions goal={goal} onArchive={onArchive} onDelete={onDelete} buyUrl={isDemo ? undefined : goal.retailerUrl} />
                 </div>
               </motion.div>
             ))}

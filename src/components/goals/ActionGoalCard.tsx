@@ -1,8 +1,9 @@
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Archive, Trash2, Circle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Circle, ChevronDown, ChevronUp } from 'lucide-react';
+import { GoalCardActions } from './GoalCardActions';
 import { cn } from '@/lib/utils';
-import { getProgressBreakdown, isFullyComplete } from '@/lib/progressCalculator';
+import { calculateActionGoalProgress, getProgressBreakdown } from '@/lib/progressCalculator';
 import type { ActionGoal } from '@/types/goals';
 
 interface ActionGoalCardProps {
@@ -31,7 +32,7 @@ export const ActionGoalCard: React.FC<ActionGoalCardProps> = ({
 
   // Use Modular Assembly progress calculation
   const progressBreakdown = getProgressBreakdown(goal);
-  const isComplete = isFullyComplete(goal);
+  const isComplete = progressBreakdown.isFullyComplete;
   const progress = progressBreakdown.totalProgress;
   const shouldAnimate = animationIndex >= 0;
   const subgoals = goal.subgoals || [];
@@ -76,35 +77,16 @@ export const ActionGoalCard: React.FC<ActionGoalCardProps> = ({
         onClick={() => !isExpanded && onViewDetail(goal.id)}
       >
         {/* Header */}
-        <div className="flex items-start gap-3 mb-4">
-          <div className="flex-1">
-            <h3 className="font-heading font-semibold text-foreground text-lg mb-1">
+        <div className="mb-4 flex flex-wrap items-start gap-2">
+          <div className="min-w-0 grow basis-44">
+            <h3 className="font-heading font-semibold text-foreground text-lg mb-1 break-words">
               {goal.title}
             </h3>
             <p className="text-sm text-muted-foreground line-clamp-2">
               {goal.description}
             </p>
           </div>
-        </div>
-
-        {/* Top Right Actions - absolute positioned */}
-        <div className="absolute top-5 right-5 z-20 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          {goal.status !== 'archived' && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onArchive(goal.id); }}
-              className="p-3 rounded-lg bg-background/80 backdrop-blur-sm text-muted-foreground hover:text-warning transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
-              aria-label="Archive"
-            >
-              <Archive className="w-4 h-4" />
-            </button>
-          )}
-          <button
-            onClick={(e) => { e.stopPropagation(); onDelete(goal.id); }}
-            className="p-3 rounded-lg bg-background/80 backdrop-blur-sm text-muted-foreground hover:text-destructive transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
-            aria-label="Delete"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          <GoalCardActions goal={goal} onArchive={onArchive} onDelete={onDelete} />
         </div>
 
         {/* Progress Circle */}
@@ -263,7 +245,7 @@ export const ActionGoalCard: React.FC<ActionGoalCardProps> = ({
                       <motion.div
                         className="h-full bg-gradient-to-r from-[hsl(var(--neon-magenta))] to-[hsl(var(--neon-cyan))]"
                         initial={{ width: 0 }}
-                        animate={{ width: `${(subgoal as ActionGoal).completionPercentage || 0}%` }}
+                        animate={{ width: `${calculateActionGoalProgress(subgoal as ActionGoal)}%` }}
                         transition={{ duration: 0.5 }}
                       />
                     </div>

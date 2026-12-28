@@ -1,7 +1,8 @@
+import { ProfileAvatar } from '@/components/auth/ProfileAvatar';
 import React, { useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LogOut, Settings, X, User, Mail, Shield } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { LogOut, Settings, X, User, Mail, Shield, ArrowLeftRight } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -13,6 +14,7 @@ interface AccountDropdownProps {
 export const AccountDropdown: React.FC<AccountDropdownProps> = ({ isOpen, onClose }) => {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+  const inWorkroom = useLocation().pathname === '/workroom';
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close on ESC key & prevent body scroll
@@ -72,7 +74,7 @@ export const AccountDropdown: React.FC<AccountDropdownProps> = ({ isOpen, onClos
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 top-16 bg-black/40 backdrop-blur-sm z-[50]"
+            className="fixed inset-0 top-16 bg-black/40 backdrop-blur-sm z-[71]"
             onClick={onClose}
           />
 
@@ -84,7 +86,7 @@ export const AccountDropdown: React.FC<AccountDropdownProps> = ({ isOpen, onClos
             exit={{ opacity: 0, y: 100 }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             className={cn(
-              "fixed z-[61]",
+              "fixed z-[72]",
               // Mobile: bottom sheet with max height
               "bottom-0 left-0 right-0",
               "max-h-[85vh]",
@@ -130,17 +132,7 @@ export const AccountDropdown: React.FC<AccountDropdownProps> = ({ isOpen, onClos
               {/* User Profile Card */}
               <div className="glass-card rounded-2xl p-6 mb-6 neon-border">
                 <div className="flex items-start gap-4">
-                  {user.avatar ? (
-                    <img
-                      src={user.avatar}
-                      alt={user.name}
-                      className="w-16 h-16 rounded-full object-cover ring-2 ring-primary/50"
-                    />
-                  ) : (
-                    <div className="w-16 h-16 rounded-full bg-gradient-neon flex items-center justify-center text-2xl font-bold text-primary-foreground ring-2 ring-primary/50">
-                      {user.name.charAt(0)}
-                    </div>
-                  )}
+                  <ProfileAvatar user={user} className="h-16 w-16 text-2xl ring-2 ring-primary/50" />
                   <div className="flex-1">
                     <h3 className="font-heading text-xl font-bold text-foreground mb-1">
                       {user.name}
@@ -156,21 +148,11 @@ export const AccountDropdown: React.FC<AccountDropdownProps> = ({ isOpen, onClos
                 </div>
               </div>
 
-              {/* Account Stats */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
-                <div className="glass-card rounded-xl p-4 text-center">
-                  <p className="text-2xl font-bold text-primary mb-1">12</p>
-                  <p className="text-xs text-muted-foreground uppercase tracking-wider">Active Goals</p>
-                </div>
-                <div className="glass-card rounded-xl p-4 text-center">
-                  <p className="text-2xl font-bold text-accent mb-1">85%</p>
-                  <p className="text-xs text-muted-foreground uppercase tracking-wider">Completion</p>
-                </div>
-                <div className="glass-card rounded-xl p-4 text-center col-span-2 sm:col-span-1">
-                  <p className="text-2xl font-bold text-secondary mb-1">47</p>
-                  <p className="text-xs text-muted-foreground uppercase tracking-wider">Day Streak</p>
-                </div>
-              </div>
+              <Link to={inWorkroom ? '/' : '/workroom'} onClick={onClose}
+                className="mb-6 flex min-h-12 items-center gap-3 rounded-xl border border-primary/30 px-4 py-3 font-medium hover:bg-primary/10">
+                <ArrowLeftRight aria-hidden="true" className="h-5 w-5 text-primary" />
+                {inWorkroom ? 'Switch to Goals' : 'Switch to Workroom'}
+              </Link>
 
               {/* Action Buttons */}
               <div className="space-y-3">

@@ -7,15 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useGoalsStore } from '@/store/useGoalsStore';
 import { useViewStore } from '@/store/useViewStore';
-import type { ActionGoal, ActionTask, Goal } from '@/types/goals';
+import type { ActionGoal, Goal } from '@/types/goals';
 import { GoalPlanningDialog } from './GoalPlanningDialog';
 import { getGoalPulseEntries } from '@/lib/goalPulse';
-
-interface ScheduledAction {
-  goal: ActionGoal;
-  task: ActionTask;
-  date: Date;
-}
+import { getTodayActions, type ScheduledAction } from '@/lib/todayActions';
 
 const deadlineCopy = (goal: Goal) => {
   if (!goal.deadline) return 'No target date';
@@ -25,34 +20,21 @@ const deadlineCopy = (goal: Goal) => {
   return `${days}d remaining`;
 };
 
-export function TodayDashboard() {
+export function TodayDashboard({ decisions }: { decisions?: React.ReactNode } = {}) {
   const goals = useGoalsStore((state) => state.goals);
+  const unavailable = useGoalsStore(state => !state.goals.length && (state.isLoading || !!state.error));
   const toggleTask = useGoalsStore((state) => state.toggleTask);
   const selectGoal = useViewStore((state) => state.selectGoal);
   const [plannerOpen, setPlannerOpen] = useState(false);
   const [plannerGoalId, setPlannerGoalId] = useState<string>();
   const today = useMemo(() => startOfDay(new Date()), []);
 
-  const actions = useMemo(() => {
-    const scheduled: ScheduledAction[] = [];
-    goals.forEach((goal) => {
-      if (goal.type !== 'action' || goal.status !== 'active') return;
-      const actionGoal = goal as ActionGoal;
-      actionGoal.tasks.forEach((task) => {
-        if (!task.scheduledFor) return;
-        const date = new Date(task.scheduledFor);
-        if (!task.completed && (isSameDay(date, today) || isBefore(date, today))) {
-          scheduled.push({ goal: actionGoal, task, date });
-        }
-      });
-    });
-    return scheduled.sort((a, b) => a.date.getTime() - b.date.getTime());
-  }, [goals, today]);
+  const actions = useMemo(() => getTodayActions(goals, today), [goals, today]);
 
   const completedToday = useMemo(() => {
     const result: ScheduledAction[] = [];
     goals.forEach((goal) => {
-      if (goal.type !== 'action') return;
+      if (goal.type !== 'action' || goal.status === 'backlog') return;
       const actionGoal = goal as ActionGoal;
       actionGoal.tasks.forEach((task) => {
         if (task.completed && task.scheduledFor && isSameDay(new Date(task.scheduledFor), today)) {
@@ -69,6 +51,9 @@ export function TodayDashboard() {
     setPlannerGoalId(goalId);
     setPlannerOpen(true);
   };
+
+  // Decisions have their own read lifecycle. A failed goal read is not an empty day.
+  if (unavailable) return <div className="space-y-6">{decisions}</div>;
 
   return (
     <div className="space-y-6">
@@ -92,6 +77,8 @@ export function TodayDashboard() {
           </Button>
         </div>
       </section>
+
+      {decisions}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
         <section>

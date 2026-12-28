@@ -126,15 +126,14 @@ export const GoalDetailView: React.FC<GoalDetailViewProps> = ({ goal, onClose })
         opacity: 0,
         transition: { duration: 0.4, delay: 0.2 },
       }}
-      className="fixed inset-0 z-40 bg-background/95 backdrop-blur-md overflow-hidden"
+      className="fixed inset-x-0 bottom-0 top-16 z-40 flex flex-col bg-background/95 backdrop-blur-md overflow-hidden"
     >
       {/* Breadcrumb Navigation */}
       <div
-        className="absolute top-0 z-30"
+        className="relative z-30 shrink-0"
         style={{
-          left: isDesktop ? SIDEBAR_HANDLE_WIDTH : 0,
-          right: isChatMinimized || !hasDockedChat ? 0 : undefined,
-          width: isChatMinimized || !hasDockedChat ? undefined : 'calc(100% - 48px - 416px)',
+          marginLeft: isDesktop ? SIDEBAR_HANDLE_WIDTH : 0,
+          marginRight: isChatMinimized || !hasDockedChat ? 0 : 416,
         }}
       >
         <GoalBreadcrumb
@@ -156,9 +155,9 @@ export const GoalDetailView: React.FC<GoalDetailViewProps> = ({ goal, onClose })
           exit="exit"
           transition={springConfig}
           style={{
-            left: isDesktop ? SIDEBAR_HANDLE_WIDTH : 0,
+            marginLeft: isDesktop ? SIDEBAR_HANDLE_WIDTH : 0,
           }}
-          className="absolute top-20 bottom-0 right-0 overflow-y-auto p-6 lg:p-8 scrollbar-neon"
+          className="min-h-0 flex-1 overflow-y-auto p-6 lg:p-8 scrollbar-neon"
         >
           <motion.div
             variants={containerVariants}
@@ -174,6 +173,8 @@ export const GoalDetailView: React.FC<GoalDetailViewProps> = ({ goal, onClose })
         </motion.div>
       </AnimatePresence>
 
+      {/* Keep scrolling content above the fixed 56px Back and Chat buttons, inset 24px. */}
+      <div aria-hidden="true" className="h-24 shrink-0 border-t border-border/30 bg-background lg:hidden" />
     </motion.div>
   );
 };

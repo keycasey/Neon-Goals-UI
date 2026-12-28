@@ -1,11 +1,13 @@
+import { balanceProgress } from '@/lib/progressCalculator';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { TrendingUp, Layers } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useViewStore } from '@/store/useViewStore';
+import { FinanceInstitutionIcon, FinanceInstitutionName } from '../FinanceInstitution';
 import { CompletionBurst } from '../CompletionBurst';
 import { NestedProgressBar } from '../NestedProgressBar';
-import { containerVariants, itemVariants, springConfig } from './animations';
+import { containerVariants, itemVariants } from './animations';
 import type { FinanceGoal } from '@/types/goals';
 
 interface FinanceGoalDetailProps {
@@ -14,23 +16,33 @@ interface FinanceGoalDetailProps {
 
 export const FinanceGoalDetail: React.FC<FinanceGoalDetailProps> = ({ goal }) => {
   const { drillIntoGoal } = useViewStore();
-  const progress = Math.min((goal.currentBalance / goal.targetBalance) * 100, 100);
-  const remaining = goal.targetBalance - goal.currentBalance;
+  const progress = balanceProgress(goal);
   const isComplete = progress >= 100;
   const subgoals = goal.subgoals || [];
 
-  // Calculate weeks to target date
-  const weeksToTarget = goal.targetDate
-    ? Math.max(0, Math.ceil((goal.targetDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24 * 7)))
-    : null;
+  const history = (goal.progressHistory ?? []).filter(Number.isFinite);
+  const firstBalance = history[0];
+  const netChange = history.length >= 2 ? goal.currentBalance - firstBalance : null;
+  const growth = netChange !== null && firstBalance > 0 ? netChange / firstBalance : null;
+  const targetDate = goal.targetDate ? new Date(goal.targetDate) : null;
+  const hasTargetDate = targetDate !== null && Number.isFinite(targetDate.getTime());
 
-  // Calculate estimated weeks based on current savings rate
-  const avgSavingsPerWeek = goal.currentBalance > 0 && goal.progressHistory.length > 0
-    ? goal.currentBalance / goal.progressHistory.length
-    : 0;
-  const estWeeksAtCurrentRate = avgSavingsPerWeek > 0
-    ? Math.ceil(remaining / avgSavingsPerWeek)
-    : null;
+  const currency = {
+    style: 'currency',
+    currency: goal.currency || 'USD',
+    minimumFractionDigits: 0,
+  } as const;
+  const balanceFormat = new Intl.NumberFormat(undefined, currency);
+  const changeFormat = new Intl.NumberFormat(undefined, { ...currency, signDisplay: 'exceptZero' });
+  const growthFormat = new Intl.NumberFormat(undefined, {
+    style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 1,
+  });
+  const { low, high } = history.reduce(
+    (domain, value) => ({ low: Math.min(domain.low, value), high: Math.max(domain.high, value) }),
+    { low: 0, high: 0 },
+  );
+  const range = high - low || 1;
+  const zeroPoint = (-low / range) * 100;
 
   // Navigate to subgoal detail with drill-down animation
   const handleSubgoalClick = (subgoalId: string) => {
@@ -41,15 +53,13 @@ export const FinanceGoalDetail: React.FC<FinanceGoalDetailProps> = ({ goal }) =>
     <div className="w-full lg:max-w-3xl">
       {/* Header */}
       <motion.div variants={itemVariants} className="flex items-center gap-4 mb-8">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-sunset flex items-center justify-center text-3xl">
-          {goal.institutionIcon}
-        </div>
-        <div>
+        <FinanceInstitutionIcon value={goal.institutionIcon} className="size-16 rounded-2xl text-3xl" />
+        <div className="min-w-0 [overflow-wrap:anywhere]">
           <span className="badge-accent mb-2 inline-block">Finance Goal</span>
           <h1 className="font-heading text-3xl lg:text-4xl font-bold text-foreground">
             {goal.title}
           </h1>
-          <p className="text-lg text-muted-foreground">{goal.accountName}</p>
+          <FinanceInstitutionName goal={goal} className="text-lg" />
         </div>
       </motion.div>
 
@@ -57,23 +67,23 @@ export const FinanceGoalDetail: React.FC<FinanceGoalDetailProps> = ({ goal }) =>
       <motion.div variants={itemVariants}>
         <CompletionBurst isComplete={isComplete}>
           <div className="glass-card p-6 neon-border mb-6">
-            <div className="flex items-start justify-between mb-6">
+            <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
               <div>
                 <p className="text-sm text-muted-foreground mb-1">Current Balance</p>
                 <p className={cn(
-                  "text-5xl font-heading font-bold",
+                  "text-3xl sm:text-5xl font-heading font-bold",
                   isComplete ? "text-white" : "neon-text-magenta"
                 )}
                 style={{
                   textShadow: isComplete ? '0 0 20px white, 0 0 40px white' : undefined,
                 }}>
-                  ${goal.currentBalance.toLocaleString()}
+                  {balanceFormat.format(goal.currentBalance)}
                 </p>
               </div>
               <div className="text-right">
                 <p className="text-sm text-muted-foreground mb-1">Target</p>
                 <p className="text-2xl font-heading font-semibold text-foreground">
-                  ${goal.targetBalance.toLocaleString()}
+                  {balanceFormat.format(goal.targetBalance)}
                 </p>
               </div>
             </div>
@@ -94,35 +104,38 @@ export const FinanceGoalDetail: React.FC<FinanceGoalDetailProps> = ({ goal }) =>
           <TrendingUp className="w-5 h-5 text-success" />
           Balance History
         </h3>
-        <div className="flex items-end justify-between h-32 gap-2">
-          {goal.progressHistory.map((value, index) => {
-            const maxVal = Math.max(...goal.progressHistory);
-            const height = (value / maxVal) * 100;
-            const isLast = index === goal.progressHistory.length - 1;
-
-            return (
-              <motion.div
-                key={index}
-                className="flex-1 flex flex-col items-center gap-1"
-                initial={{ scaleY: 0 }}
-                animate={{ scaleY: 1 }}
-                transition={{ ...springConfig, delay: 0.4 + index * 0.05 }}
-                style={{ originY: 1 }}
-              >
-                <div
-                  className={cn(
-                    "w-full rounded-t transition-all",
-                    isLast ? "bg-gradient-neon neon-glow-magenta" : "bg-muted-foreground/40"
-                  )}
-                  style={{ height: `${Math.max(height, 10)}%` }}
-                />
-                <span className="text-[10px] text-muted-foreground">
-                  {index + 1}
-                </span>
-              </motion.div>
-            );
-          })}
-        </div>
+        {history.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No balance observations recorded yet.</p>
+        ) : (
+          <>
+            <p className="mb-3 text-sm text-muted-foreground">
+              {low === 0 && high === 0
+                ? 'All recorded balances are zero.'
+                : 'Balances in recorded order. The bars show amounts, not time intervals.'}
+            </p>
+            <ol role="list" aria-label="Recorded balances" className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2 sm:gap-x-4">
+              {history.map((value, index) => (
+                <li key={index} className="col-span-3 grid grid-cols-subgrid items-center text-sm">
+                  <span className="text-muted-foreground">Update {index + 1}</span>
+                  <div aria-hidden="true" className="relative h-3 rounded-sm bg-muted/30">
+                    <span
+                      className="absolute inset-y-0 w-0.5 bg-muted-foreground"
+                      style={{ left: `clamp(0px, ${zeroPoint}%, calc(100% - 2px))` }}
+                    />
+                    {value !== 0 && (
+                      <span
+                        data-testid="balance-history-bar"
+                        className={cn('absolute inset-y-0 rounded-sm', value < 0 ? 'bg-destructive' : 'bg-primary')}
+                        style={{ left: `${((Math.min(0, value) - low) / range) * 100}%`, width: `${(Math.abs(value) / range) * 100}%` }}
+                      />
+                    )}
+                  </div>
+                  <span className="text-right font-medium tabular-nums">{balanceFormat.format(value)}</span>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
       </motion.div>
 
       {/* Stats Grid */}
@@ -144,30 +157,33 @@ export const FinanceGoalDetail: React.FC<FinanceGoalDetailProps> = ({ goal }) =>
         </motion.div>
         <motion.div variants={itemVariants} className="glass-card p-4 text-center">
           <p className="text-2xl font-heading font-bold text-foreground">
-            {goal.progressHistory.length}
+            {history.length}
           </p>
           <p className="text-sm text-muted-foreground">Updates</p>
         </motion.div>
         <motion.div variants={itemVariants} className="glass-card p-4 text-center">
-          <p className="text-2xl font-heading font-bold text-success">
-            {goal.progressHistory.length > 0 && goal.progressHistory[0] > 0
-              ? `+${((goal.currentBalance / goal.progressHistory[0] - 1) * 100).toFixed(0)}%`
-              : '0%'}
+          <p className={cn('text-2xl font-heading font-bold', growth !== null && growth > 0 && 'text-success', growth !== null && growth < 0 && 'text-destructive')}>
+            {growth === null ? '—' : growthFormat.format(growth)}
           </p>
           <p className="text-sm text-muted-foreground">Growth</p>
+          {growth === null && <p className="text-xs text-muted-foreground">Requires two observations and a positive starting balance</p>}
         </motion.div>
         <motion.div variants={itemVariants} className="glass-card p-4 text-center">
-          <p className="text-2xl font-heading font-bold text-foreground">
-            {estWeeksAtCurrentRate !== null ? estWeeksAtCurrentRate : weeksToTarget ?? '—'}
+          <p className={cn('break-words text-2xl font-heading font-bold', netChange !== null && netChange > 0 && 'text-success', netChange !== null && netChange < 0 && 'text-destructive')}>
+            {netChange === null ? '—' : changeFormat.format(netChange)}
           </p>
-          <p className="text-sm text-muted-foreground">Est. Weeks</p>
-          {weeksToTarget !== null && estWeeksAtCurrentRate !== null && (
-            <p className="text-xs text-muted-foreground mt-1">
-              Target: {weeksToTarget}w
-            </p>
-          )}
+          <p className="text-sm text-muted-foreground">Net change</p>
+          <p className="text-xs text-muted-foreground">{netChange === null ? 'Requires two observations' : 'Since first recorded balance'}</p>
         </motion.div>
       </motion.div>
+      {hasTargetDate && (
+        <motion.div variants={itemVariants} className="glass-card mt-4 p-4">
+          <p className="text-sm text-muted-foreground">Target date</p>
+          <time dateTime={targetDate.toISOString().slice(0, 10)} className="font-medium text-foreground">
+            {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(targetDate)}
+          </time>
+        </motion.div>
+      )}
 
       {/* Non-finance subgoals section */}
       {subgoals.filter(s => s.type !== 'finance').length > 0 && (

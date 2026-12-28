@@ -1,3 +1,4 @@
+import { saveListItem } from './saveListItem';
 import { create } from 'zustand';
 import { todoService } from '@/services/todoService';
 import type { CreateTodoInput, Todo } from '@/types/todo';
@@ -43,28 +44,8 @@ export const useTodoStore = create<TodoState>()((set, get) => ({
       : await todoService.create(input);
     set({ items: [item, ...get().items] });
   },
-  updateItem: async (id, updates) => {
-    const previous = get().items;
-    set({ items: previous.map((item) => item.id === id ? { ...item, ...updates, updatedAt: now() } : item) });
-    if (useAuthStore.getState().isDemoMode) return;
-    try {
-      const updated = await todoService.update(id, updates);
-      set({ items: get().items.map((item) => item.id === id ? updated : item) });
-    } catch (error) {
-      set({ items: previous });
-      throw error;
-    }
-  },
-  archiveItem: async (id) => {
-    const previous = get().items;
-    set({ items: previous.map((item) => item.id === id ? { ...item, status: 'archived', updatedAt: now() } : item) });
-    if (useAuthStore.getState().isDemoMode) return;
-    try {
-      const archived = await todoService.archive(id);
-      set({ items: get().items.map((item) => item.id === id ? archived : item) });
-    } catch (error) {
-      set({ items: previous });
-      throw error;
-    }
-  },
+  updateItem: (id, updates) =>
+    saveListItem<Todo>({ getState: get, setState: set }, id, updates, () => todoService.update(id, updates), todoService.getAll),
+  archiveItem: (id) =>
+    saveListItem<Todo>({ getState: get, setState: set }, id, { status: 'archived' }, () => todoService.archive(id), todoService.getAll),
 }));

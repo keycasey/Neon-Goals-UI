@@ -1,3 +1,4 @@
+import { balanceProgress } from '@/lib/progressCalculator';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
@@ -20,7 +21,7 @@ export const NestedProgressBar: React.FC<NestedProgressBarProps> = ({
   onSubgoalClick,
   className,
 }) => {
-  const mainProgress = Math.min((parentGoal.currentBalance / parentGoal.targetBalance) * 100, 100);
+  const mainProgress = balanceProgress(parentGoal);
   const remaining = parentGoal.targetBalance - parentGoal.currentBalance;
 
   // Calculate subgoal contributions
@@ -98,7 +99,7 @@ export const NestedProgressBar: React.FC<NestedProgressBarProps> = ({
           </p>
           
           {financeSubgoals.map((subgoal, index) => {
-            const subProgress = Math.min((subgoal.currentBalance / subgoal.targetBalance) * 100, 100);
+            const subProgress = balanceProgress(subgoal);
             const isComplete = subProgress >= 100;
 
             return (

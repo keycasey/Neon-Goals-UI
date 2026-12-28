@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Lock, Code, Zap } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { isBillingEnabled } from '@/services/billingService';
 import { useBillingStore } from '@/store/useBillingStore';
 import { canUseFeature } from '@/types/billing';
 
@@ -9,6 +9,10 @@ export const ApiAccessGate: React.FC = () => {
   const { entitlements, openUpgrade } = useBillingStore();
   const hasApiAccess = canUseFeature(entitlements, 'api_access');
   const hasOpenClawAccess = canUseFeature(entitlements, 'openclaw_access');
+
+  if (!isBillingEnabled()) {
+    return <p className="text-sm text-muted-foreground">API key setup is unavailable here. To review authorized apps, open Connected Apps.</p>;
+  }
 
   if (!hasApiAccess) {
     return (
@@ -48,11 +52,8 @@ export const ApiAccessGate: React.FC = () => {
           <h3 className="font-heading text-lg font-semibold text-foreground">API Key</h3>
         </div>
         <p className="text-sm text-muted-foreground mb-4">
-          Use your API key to integrate Neon Goals with external tools and automation workflows.
+          API key generation is not available in Settings. You can review authorized apps under Connected Apps.
         </p>
-        <button className="w-full py-2 rounded-lg bg-muted/50 text-foreground font-medium hover:bg-muted transition-colors">
-          Generate API Key
-        </button>
       </motion.div>
 
       {hasOpenClawAccess && (
@@ -70,11 +71,8 @@ export const ApiAccessGate: React.FC = () => {
             <span className="badge-accent ml-auto">Power</span>
           </div>
           <p className="text-sm text-muted-foreground mb-4">
-            Connect OpenClaw agents to your Neon Goals for advanced automation and goal management.
+            Your plan includes OpenClaw. Team access requires separate approval from the team owner and setup by an administrator.
           </p>
-          <button className="w-full py-2 rounded-lg bg-gradient-to-r from-secondary to-secondary/80 text-secondary-foreground font-medium hover:scale-105 transition-all">
-            Configure OpenClaw
-          </button>
         </motion.div>
       )}
     </div>

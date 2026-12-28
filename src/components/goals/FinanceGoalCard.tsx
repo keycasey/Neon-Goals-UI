@@ -1,6 +1,9 @@
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Archive, RefreshCw, Trash2, TrendingUp, TrendingDown, ChevronDown, ChevronUp, Target } from 'lucide-react';
+import { TrendingUp, TrendingDown, ChevronDown, ChevronUp, Target } from 'lucide-react';
+import { FinanceInstitutionIcon, FinanceInstitutionName } from './FinanceInstitution';
+import { GoalCardActions } from './GoalCardActions';
+import { balanceProgress, calculateActionGoalProgress } from '@/lib/progressCalculator';
 import { cn } from '@/lib/utils';
 import type { ActionGoal, FinanceGoal } from '@/types/goals';
 
@@ -8,7 +11,7 @@ interface FinanceGoalCardProps {
   goal: FinanceGoal;
   allFinanceGoals: FinanceGoal[];
   onViewDetail: (goalId: string) => void;
-  onSync: (goalId: string) => void;
+  onSync?: (goalId: string) => void;
   onDelete: (goalId: string) => void;
   onArchive: (goalId: string) => void;
   animationIndex: number;
@@ -31,7 +34,7 @@ export const FinanceGoalCard: React.FC<FinanceGoalCardProps> = ({
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const subgoalsRef = useRef<HTMLDivElement>(null);
-  const progress = Math.min((goal.currentBalance / goal.targetBalance) * 100, 100);
+  const progress = balanceProgress(goal);
   const remaining = goal.targetBalance - goal.currentBalance;
   const shouldAnimate = animationIndex >= 0;
   const subgoals = goal.subgoals || [];
@@ -80,46 +83,17 @@ export const FinanceGoalCard: React.FC<FinanceGoalCardProps> = ({
         className="glass-card hover-lift cursor-pointer group p-5 relative z-10"
         onClick={() => !isExpanded && onViewDetail(goal.id)}
       >
-        {/* Header */}
-        <div className="flex items-start gap-3 mb-4">
-          <div className="size-10 aspect-square rounded-xl bg-gradient-sunset flex items-center justify-center text-xl flex-shrink-0">
-            {goal.institutionIcon}
+        <div className="mb-4 flex flex-wrap items-start gap-2">
+          <div className="flex min-w-0 grow basis-48 items-start gap-3">
+            <FinanceInstitutionIcon value={goal.institutionIcon} className="size-10 rounded-xl text-xl" />
+            <div className="min-w-0">
+              <h3 className="font-heading font-semibold text-foreground break-words">
+                {goal.title}
+              </h3>
+              <FinanceInstitutionName goal={goal} className="text-sm" />
+            </div>
           </div>
-          <div>
-            <h3 className="font-heading font-semibold text-foreground">
-              {goal.title}
-            </h3>
-            <p className="text-sm text-muted-foreground">
-              {goal.accountName}
-            </p>
-          </div>
-        </div>
-
-        {/* Top Right Actions - absolute positioned */}
-        <div className="absolute top-5 right-5 z-20 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            onClick={(e) => { e.stopPropagation(); onSync(goal.id); }}
-            className="p-3 rounded-lg bg-background/80 backdrop-blur-sm text-muted-foreground hover:text-primary transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
-            aria-label="Sync"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-          {goal.status !== 'archived' && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onArchive(goal.id); }}
-              className="p-3 rounded-lg bg-background/80 backdrop-blur-sm text-muted-foreground hover:text-warning transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
-              aria-label="Archive"
-            >
-              <Archive className="w-4 h-4" />
-            </button>
-          )}
-          <button
-            onClick={(e) => { e.stopPropagation(); onDelete(goal.id); }}
-            className="p-3 rounded-lg bg-background/80 backdrop-blur-sm text-muted-foreground hover:text-destructive transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
-            aria-label="Delete"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          <GoalCardActions goal={goal} onArchive={onArchive} onDelete={onDelete} onSync={onSync} />
         </div>
 
         {/* Balance */}
@@ -160,7 +134,7 @@ export const FinanceGoalCard: React.FC<FinanceGoalCardProps> = ({
         {/* Comparative Progress Chart */}
         <div className="flex items-end justify-between h-10 gap-1">
           {allFinanceGoals.map((fg) => {
-            const fgProgress = Math.min((fg.currentBalance / fg.targetBalance) * 100, 100);
+            const fgProgress = balanceProgress(fg);
             const isCurrent = fg.id === goal.id;
 
             return (
@@ -250,10 +224,7 @@ export const FinanceGoalCard: React.FC<FinanceGoalCardProps> = ({
                         className="h-full bg-gradient-sunset"
                         initial={{ width: 0 }}
                         animate={{
-                          width: `${Math.min(
-                            ((subgoal as FinanceGoal).currentBalance / (subgoal as FinanceGoal).targetBalance) * 100,
-                            100
-                          )}%`
+                          width: `${balanceProgress(subgoal as FinanceGoal)}%`
                         }}
                         transition={{ duration: 0.5 }}
                       />
@@ -271,7 +242,7 @@ export const FinanceGoalCard: React.FC<FinanceGoalCardProps> = ({
                       <motion.div
                         className="h-full bg-gradient-neon"
                         initial={{ width: 0 }}
-                        animate={{ width: `${(subgoal as ActionGoal).completionPercentage || 0}%` }}
+                        animate={{ width: `${calculateActionGoalProgress(subgoal as ActionGoal)}%` }}
                         transition={{ duration: 0.5 }}
                       />
                     </div>

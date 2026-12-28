@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveGoalForRoute } from './goalRouteSelection';
+import { resolveGoalForRoute, visibleGoalId } from './goalRouteSelection';
 import { mockGoals } from '@/data/mockGoals';
 
 describe('resolveGoalForRoute', () => {
@@ -15,5 +15,14 @@ describe('resolveGoalForRoute', () => {
 
     expect(resolved?.id).toBe('group-1');
     expect(resolved?.type).toBe('group');
+  });
+});
+
+describe('visibleGoalId', () => {
+  it('follows drilldown only for the route that owns the stack', () => {
+    expect(visibleGoalId('group-3', 'item-camera-1', 'group-3')).toBe('item-camera-1');
+    expect(visibleGoalId('action-1', 'item-camera-1', 'group-3')).toBe('action-1');
+    expect(visibleGoalId('item-camera-1', 'group-3', undefined)).toBe('item-camera-1');
+    expect(visibleGoalId(undefined, 'group-3', 'group-3')).toBeUndefined();
   });
 });

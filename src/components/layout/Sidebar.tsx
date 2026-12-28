@@ -1,8 +1,8 @@
+import { ProfileAvatar } from '@/components/auth/ProfileAvatar';
 import React, { useEffect, useState } from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Menu,
   X,
   ShoppingBag,
   Wallet,
@@ -15,15 +15,15 @@ import {
   CalendarCheck2,
   Sparkles,
   ListChecks,
-  BriefcaseBusiness,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useViewStore } from '@/store/useViewStore';
 import { useGoalsStore } from '@/store/useGoalsStore';
 import { useAuthStore } from '@/store/useAuthStore';
-import type { ActionGoal, GoalCategory } from '@/types/goals';
+import type { GoalCategory } from '@/types/goals';
 import { useWishlistStore } from '@/store/useWishlistStore';
 import { useTodoStore } from '@/store/useTodoStore';
+import { getTodayActions } from '@/lib/todayActions';
 import { getGoalPulseEntries } from '@/lib/goalPulse';
 
 // SIDEBAR WIDTH - exported for use in other components
@@ -116,6 +116,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
       ? 0
       : -(SIDEBAR_WIDTH + 4);  // Also hide border when closed on mobile
 
+  const panelRef = React.useRef<HTMLElement>(null);
+  React.useLayoutEffect(() => {
+    if (panelRef.current) panelRef.current.inert = targetX !== 0;
+  }, [targetX]);
+
   // Track vaporization effect based on animation state (not exact position)
   const [isVaporizing, setIsVaporizing] = useState(false);
 
@@ -159,19 +164,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
     }
   };
 
-  const filteredGoals = goals.filter(goal => {
-    if (activeCategory === 'today' || activeCategory === 'todos' || activeCategory === 'wishlist') return false;
-    if (activeCategory === 'all') return goal.status === 'active';
-    if (activeCategory === 'items') return goal.type === 'item' && goal.status === 'active';
-    if (activeCategory === 'finances') return goal.type === 'finance' && goal.status === 'active';
-    if (activeCategory === 'actions') return goal.type === 'action' && goal.status === 'active';
-    return false;
+  const categoryGoals = (category: GoalCategory) => goals.filter(goal => {
+    const visible = goal.status === 'active'
+      || (viewMode === 'kanban' && (goal.status === 'backlog' || goal.status === 'completed'));
+    return visible && (category === 'all'
+      || (category === 'items' && goal.type === 'item')
+      || (category === 'finances' && goal.type === 'finance')
+      || (category === 'actions' && goal.type === 'action'));
   });
+  const filteredGoals = categoryGoals(activeCategory);
   const sidebarGoals = activeCategory === 'today'
     ? getGoalPulseEntries(goals).slice(0, 5).map((entry) => entry.goal)
     : filteredGoals;
   const sidebarLabel = activeCategory === 'today'
-    ? 'Needs attention'
+    ? 'Goal pulse'
     : activeCategory === 'todos'
       ? 'Next actions'
     : activeCategory === 'wishlist'
@@ -179,6 +185,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
       : 'Your goals';
 
   const handleCategorySelect = (category: GoalCategory) => {
+    const params = new URLSearchParams(location.search);
+    if (location.pathname === '/workroom') {
+      navigate('/');
+    } else if (params.has('decision') || params.has('today')) {
+      navigate(location.pathname, { replace: true });
+    }
     setActiveCategory(category);
     if (isMobile) setSidebarOpen(false);
   };
@@ -186,26 +198,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
   const getCategoryCount = (category: GoalCategory) => {
     if (category === 'wishlist') return wishlistItems.filter((item) => !['purchased', 'dropped'].includes(item.stage)).length;
     if (category === 'todos') return todoItems.filter((item) => item.status === 'active').length;
-    if (category === 'today') {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      return goals.reduce((count, goal) => {
-        if (goal.type !== 'action') return count;
-        return count + (goal as ActionGoal).tasks.filter((task) => {
-          if (task.completed || !task.scheduledFor) return false;
-          const scheduled = new Date(task.scheduledFor);
-          scheduled.setHours(0, 0, 0, 0);
-          return scheduled <= today;
-        }).length;
-      }, 0);
-    }
-    if (category === 'all') return goals.filter(g => g.status === 'active').length;
-    const typeMap: Record<string, string> = {
-      items: 'item',
-      finances: 'finance',
-      actions: 'action',
-    };
-    return goals.filter(g => g.type === typeMap[category] && g.status === 'active').length;
+    if (category === 'today') return getTodayActions(goals).length;
+    return categoryGoals(category).length;
   };
 
   return (
@@ -225,6 +219,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
 
       {/* Sidebar */}
       <motion.aside
+        ref={panelRef}
+        aria-hidden={targetX !== 0}
         initial={{ x: sidebarOpen ? 0 : -SIDEBAR_WIDTH }}
         animate={{ x: targetX }}
         transition={
@@ -265,6 +261,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
         <div className="flex items-center justify-between p-4 pt-6 lg:pt-4 border-b border-sidebar-border">
           <span className="font-heading font-semibold text-foreground text-lg">Menu</span>
           <button
+            aria-label="Close menu"
             onClick={toggleSidebar}
             className="p-2.5 rounded-xl bg-muted/50 hover:bg-sidebar-accent transition-colors lg:hidden"
           >
@@ -276,7 +273,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
         <div className="p-4 border-b border-sidebar-border">
           <div className="flex items-center bg-sidebar-accent rounded-lg p-1">
             <button
-              onClick={() => setViewMode('list')}
+              onClick={() => { setViewMode('list'); if (location.pathname === '/workroom') handleCategorySelect('all'); }}
               className={cn(
                 "flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-md text-sm font-medium transition-all",
                 viewMode === 'list' 
@@ -288,7 +285,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
               List
             </button>
             <button
-              onClick={() => setViewMode('card')}
+              onClick={() => { setViewMode('card'); if (location.pathname === '/workroom') handleCategorySelect('all'); }}
               className={cn(
                 "flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-md text-sm font-medium transition-all",
                 viewMode === 'card' 
@@ -299,6 +296,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
               <LayoutGrid className="w-4 h-4" />
               Cards
             </button>
+            <button
+              onClick={() => {
+                setViewMode('kanban');
+                const isGoalCategory = ['all', 'items', 'finances', 'actions'].includes(activeCategory);
+                handleCategorySelect(location.pathname === '/workroom' || !isGoalCategory ? 'all' : activeCategory);
+              }}
+              aria-pressed={viewMode === 'kanban'}
+              className="flex-1 rounded-md py-2 px-1 text-sm font-medium hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            >Kanban</button>
           </div>
         </div>
 
@@ -307,17 +313,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
             Categories
           </p>
-          <NavLink
-            to="/workroom"
-            onClick={() => { if (isMobile) setSidebarOpen(false); }}
-            className={({ isActive }) => cn(
-              "flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-sidebar-accent/50",
-              isActive && "bg-sidebar-accent neon-border",
-            )}
-          >
-            <BriefcaseBusiness aria-hidden="true" className="h-5 w-5" />
-            <span className="font-medium">Workroom</span>
-          </NavLink>
           {categories.map((category) => (
             <button
               key={category.id}
@@ -383,7 +378,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
               {sidebarGoals.map((goal) => (
                 <button
                   key={goal.id}
-                  onClick={() => selectGoal(goal.id)}
+                  onClick={() => {
+                    if (isMobile) setSidebarOpen(false);
+                    selectGoal(goal.id);
+                  }}
                   className={cn(
                     "w-full text-left px-3 py-2.5 rounded-lg transition-all",
                     currentGoalId === goal.id
@@ -425,17 +423,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
           
           {user && (
             <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-sidebar-accent/30">
-              {user.avatar ? (
-                <img 
-                  src={user.avatar} 
-                  alt={user.name} 
-                  className="w-8 h-8 rounded-full object-cover ring-2 ring-primary/30"
-                />
-              ) : (
-                <div className="w-8 h-8 rounded-full bg-gradient-neon flex items-center justify-center">
-                  <User className="w-4 h-4 text-primary-foreground" />
-                </div>
-              )}
+              <ProfileAvatar
+                user={user}
+                className="h-8 w-8 ring-2 ring-primary/30"
+                fallback={<User className="w-4 h-4" />}
+              />
               <div className="flex-1 min-w-0">
                 <p className="font-medium text-sm text-foreground truncate">{user.name}</p>
                 <p className="text-xs text-muted-foreground truncate">{user.email}</p>
@@ -444,21 +436,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
           )}
         </div>
       </motion.aside>
-
-      {/* Mobile Toggle Button (when sidebar is closed) */}
-      <AnimatePresence>
-        {!sidebarOpen && !isInGoalView && (
-          <motion.button
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8 }}
-            onClick={toggleSidebar}
-            className="fixed left-4 top-4 z-40 p-3 rounded-lg glass-card neon-border lg:hidden"
-          >
-            <Menu className="w-5 h-5 text-primary" />
-          </motion.button>
-        )}
-      </AnimatePresence>
 
       {/* Goal View Toggle Handle - the slim "ghost" handle visible when sidebar slides out */}
       <AnimatePresence>

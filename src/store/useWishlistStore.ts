@@ -1,3 +1,4 @@
+import { saveListItem } from './saveListItem';
 import { create } from 'zustand';
 import { wishlistService } from '@/services/wishlistService';
 import { useAuthStore } from './useAuthStore';
@@ -92,22 +93,8 @@ export const useWishlistStore = create<WishlistState>()((set, get) => ({
       : await wishlistService.create(input);
     set({ items: [item, ...get().items] });
   },
-  updateItem: async (id, updates) => {
-    const previous = get().items;
-    set({
-      items: previous.map((item) =>
-        item.id === id ? { ...item, ...updates, updatedAt: new Date().toISOString() } : item,
-      ),
-    });
-    if (useAuthStore.getState().isDemoMode) return;
-    try {
-      const updated = await wishlistService.update(id, updates);
-      set({ items: get().items.map((item) => (item.id === id ? updated : item)) });
-    } catch (error) {
-      set({ items: previous });
-      throw error;
-    }
-  },
+  updateItem: (id, updates) =>
+    saveListItem<WishlistItem>({ getState: get, setState: set }, id, updates, () => wishlistService.update(id, updates), wishlistService.getAll),
   removeItem: async (id) => {
     if (!useAuthStore.getState().isDemoMode) await wishlistService.remove(id);
     set({ items: get().items.filter((item) => item.id !== id) });

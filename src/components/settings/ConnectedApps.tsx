@@ -1,3 +1,5 @@
+import { ProjectLinks } from './ProjectLinks';
+import { TeamAccess } from './TeamAccess';
 import { useEffect, useState } from 'react';
 import { apiClient } from '@/services/apiClient';
 import { Button } from '@/components/ui/button';
@@ -68,6 +70,8 @@ export function ConnectedApps() {
           </Button>
         </li>)}
       </ul>}
+      <TeamAccess />
+      {import.meta.env.VITE_WORKROOM_PROJECTS_ENABLED === "true" && <ProjectLinks />}
     </section>
   );
 }

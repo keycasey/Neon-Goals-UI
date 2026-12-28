@@ -1,6 +1,8 @@
 import { create } from 'zustand';
+import { toast } from 'sonner';
+import { useAuthStore } from './useAuthStore';
 import type { PlaidAccount } from '@/services/plaidService';
-import type { FinanceGoal, Goal } from '@/types/goals';
+import type { Goal } from '@/types/goals';
 import { plaidService } from '@/services/plaidService';
 import { sanitizePersistedPlaidAccounts } from '@/lib/sanitizePlaidAccounts';
 
@@ -121,16 +123,9 @@ export const useFinanceStore = create<FinanceState>()((set, get) => ({
   },
 
   syncFinanceGoal: (goalId, goals) => {
-    // Find the finance goal and update its balance
-    const goal = goals.find((candidate) => candidate.id === goalId && candidate.type === 'finance') as FinanceGoal | undefined;
-    if (!goal) return;
-
-    // Simulate sync with random balance change (same logic as useAppStore)
-    const change = (Math.random() - 0.3) * 500;
-    const newBalance = Math.max(0, goal.currentBalance + change);
-
-    // Note: This action returns the updated goal data
-    // The caller (useAppStore or component) is responsible for updating the goals array
-    console.log('[useFinanceStore] syncFinanceGoal called for:', goalId, 'new balance:', Math.round(newBalance * 100) / 100);
+    // Finance goals do not expose an account ID. Only explain Demo samples here.
+    if (useAuthStore.getState().isDemoMode && goals.some(goal => goal.id === goalId && goal.type === 'finance')) {
+      toast.info('Demo balances are samples. No bank account is connected.');
+    }
   },
 }));

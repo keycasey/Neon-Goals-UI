@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/store/useAuthStore';
 import React from 'react';
 import { motion, AnimatePresence, PanInfo, useMotionValue, useTransform } from 'framer-motion';
 import { X, Heart, Package, Star, ExternalLink } from 'lucide-react';
@@ -143,6 +144,7 @@ const ProspectCard: React.FC<ProspectCardProps> = ({
   isActive,
   onSwipe,
 }) => {
+  const isDemo = useAuthStore(state => state.isDemoMode);
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-200, 200], [-15, 15]);
   const likeOpacity = useTransform(x, [0, 100], [0, 1]);
@@ -281,7 +283,7 @@ const ProspectCard: React.FC<ProspectCardProps> = ({
         )}
 
         {/* View Button - only show for focused shortlist items (non-active but has swipe handler) */}
-        {!isActive && onSwipe && candidate.url && (
+        {!isDemo && !isActive && onSwipe && candidate.url && (
           <a
             href={candidate.url}
             target="_blank"

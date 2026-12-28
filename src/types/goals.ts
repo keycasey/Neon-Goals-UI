@@ -1,5 +1,5 @@
 export type GoalType = 'item' | 'finance' | 'action' | 'group';
-export type GoalStatus = 'active' | 'completed' | 'archived';
+export type GoalStatus = 'backlog' | 'active' | 'completed' | 'archived';
 export type GroupLayout = 'grid' | 'list' | 'kanban';
 export type ProgressType = 'average' | 'sum' | 'manual';
 export type ItemStatusBadge =
@@ -235,4 +235,4 @@ export interface ChatState {
 }
 
 export type GoalCategory = 'today' | 'todos' | 'all' | 'wishlist' | 'items' | 'finances' | 'actions' | 'groups';
-export type ViewMode = 'list' | 'card';
+export type ViewMode = 'list' | 'card' | 'kanban';

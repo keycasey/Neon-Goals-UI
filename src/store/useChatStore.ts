@@ -162,7 +162,37 @@ const getInitialState = (): ChatStoreInitialState => {
   return createInitialChatState();
 };
 
-// Helper to get isDemoMode from useAuthStore
+const demoCategoryReplies = {
+  items: 'Compare the total cost and return policy for two sample products before choosing one.',
+  finances: 'Try picking a monthly savings target for the sample Emergency Fund. No account data was used.',
+  actions: 'Pick one small next step for a sample goal and give it a date.',
+};
+
+type CategoryId = keyof typeof demoCategoryReplies;
+
+export const isGoalStreamFor = (streamId: string, goalId: string): boolean =>
+  streamId.slice(0, streamId.lastIndexOf('-')) === `goal-${goalId}`;
+
+const demoGoalReply = (): Message => ({
+  id: crypto.randomUUID(),
+  role: 'assistant',
+  content: 'Demo reply: Pick one small next step for this sample goal and give it a date.',
+  timestamp: new Date(),
+});
+
+const demoOverviewReply = (): Message => ({
+  id: crypto.randomUUID(),
+  role: 'assistant',
+  content: 'Demo reply: Pick one sample goal and choose a small next step you can finish today.',
+  timestamp: new Date(),
+});
+
+const demoCategoryReply = (categoryId: CategoryId): Message => ({
+  id: crypto.randomUUID(),
+  role: 'assistant',
+  content: 'Demo reply: ' + demoCategoryReplies[categoryId],
+  timestamp: new Date(),
+});
 
 // Helper to get goals from useGoalsStore
 const getGoals = (): Goal[] => useGoalsStore.getState().goals;
@@ -190,6 +220,7 @@ interface ChatStoreState {
 
   // Chat CRUD actions
   sendCreationMessage: (content: string) => Promise<void>;
+  stopCreationStream: () => void;
   sendGoalMessage: (goalId: string, content: string) => Promise<void>;
   sendOverviewMessage: (content: string) => Promise<void>;
   sendCategoryMessage: (categoryId: 'items' | 'finances' | 'actions', content: string) => Promise<void>;
@@ -239,41 +270,62 @@ interface ChatStoreState {
   addAssistantMessage: (mode: 'creation' | 'goal', goalId: string | undefined, content: string) => void;
 }
 
+type CreationRequest = {
+  controller: AbortController;
+  assistantMessageId?: string;
+};
+
+let activeCreationRequest: CreationRequest | undefined;
+
 export const useChatStore = create<ChatStoreState>()((set, get) => ({
   // Initial state from localStorage (synced with useAppStore)
   ...getInitialState(),
-  resetStore: () => set(createInitialChatState()),
+  resetStore: () => {
+    const request = activeCreationRequest;
+    activeCreationRequest = undefined;
+    request?.controller.abort();
+    set(createInitialChatState());
+  },
 
   // ========== Creation Chat Actions ==========
 
   sendCreationMessage: async (content) => {
-    // Clear any pending commands when user sends a new message (edit flow)
-    if (get().pendingCommands) {
-      set({ pendingCommands: null });
+    if (useAuthStore.getState().isDemoMode) {
+      const reply = /\b(?:kanji|japanese)\b/i.test(content)
+        ? 'Try a 10-minute kanji review: pick five characters, write each from memory, then check your work.'
+        : 'Pick one task on Today and write down a next step you can finish in 10 minutes.';
+      const user: Message = { id: crypto.randomUUID(), role: 'user', content, timestamp: new Date() };
+      const assistant: Message = {
+        id: crypto.randomUUID(), role: 'assistant', content: 'Demo reply: ' + reply, timestamp: new Date(),
+      };
+      set(state => ({
+        pendingCommands: null,
+        creationChat: { messages: [...state.creationChat.messages, user, assistant], isLoading: false },
+      }));
+      return;
     }
 
-    const userMessage: Message = {
-      id: Date.now().toString(),
-      role: 'user',
-      content,
-      timestamp: new Date(),
-    };
+    if (activeCreationRequest) return;
+    const request: CreationRequest = { controller: new AbortController() };
+    activeCreationRequest = request;
+    const { signal } = request.controller;
+    const isCurrent = () => activeCreationRequest === request;
 
-    set((state) => ({
-      creationChat: {
-        ...state.creationChat,
-        messages: [...state.creationChat.messages, userMessage],
-        isLoading: true,
-      },
+    const userMessage: Message = {
+      id: crypto.randomUUID(), role: 'user', content, timestamp: new Date(),
+    };
+    const isCreatingGoal = get().isCreatingGoal;
+    set(state => ({
+      pendingCommands: null,
+      creationChat: { messages: [...state.creationChat.messages, userMessage], isLoading: true },
     }));
 
     try {
-      // Check if in goal creation mode
-      if (get().isCreatingGoal) {
-        const response = await aiGoalCreationService.chat(content);
-
+      if (isCreatingGoal) {
+        const response = await aiGoalCreationService.chat(content, signal);
+        if (!isCurrent()) return;
         const assistantMessage: Message = {
-          id: (Date.now() + 1).toString(),
+          id: crypto.randomUUID(),
           role: 'assistant',
           content: response.content,
           timestamp: new Date(),
@@ -282,24 +334,13 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
           proposalType: response.proposalType,
         };
 
-        set((state) => ({
-          creationChat: {
-            ...state.creationChat,
-            messages: [...state.creationChat.messages, assistantMessage],
-            isLoading: false,
-          },
+        set(state => ({
+          creationChat: { ...state.creationChat, messages: [...state.creationChat.messages, assistantMessage] },
         }));
-
-        // Track latest proposal
-        if (response.awaitingConfirmation) {
-          get().setLatestProposal('creation', assistantMessage.id);
-        }
-
-        // If goal was created, add it to the list and exit creation mode
+        if (response.awaitingConfirmation) get().setLatestProposal('creation', assistantMessage.id);
         if (response.goalCreated && response.goal) {
-          set((state) => ({
+          set({
             isCreatingGoal: false,
-            // Reset chat with success message
             creationChat: {
               messages: [{
                 id: 'reset',
@@ -307,142 +348,137 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
                 content: "🎉 Your goal has been created! Ready to talk about your next goal!",
                 timestamp: new Date(),
               }],
-              isLoading: false,
+              isLoading: true,
             },
-          }));
-
-          // Add goal via app store action
+          });
           goalsStoreActions().addGoal(response.goal);
           await goalsStoreActions().fetchGoals();
         }
-      } else {
-        // Regular chat mode with streaming
-        // Create a placeholder assistant message that will be updated as chunks arrive
-        const assistantMessageId = (Date.now() + 1).toString();
-        const assistantMessage: Message = {
-          id: assistantMessageId,
-          role: 'assistant',
-          content: '',
-          timestamp: new Date(),
-        };
+        return;
+      }
 
-        set((state) => ({
-          creationChat: {
-            ...state.creationChat,
-            messages: [...state.creationChat.messages, assistantMessage],
-          },
-        }));
+      const assistantMessageId = crypto.randomUUID();
+      request.assistantMessageId = assistantMessageId;
+      const assistantMessage: Message = {
+        id: assistantMessageId, role: 'assistant', content: '', timestamp: new Date(),
+      };
+      set(state => ({
+        creationChat: { ...state.creationChat, messages: [...state.creationChat.messages, assistantMessage] },
+      }));
 
-        try {
-          // Stream the response using appropriate chat service
-          let fullContent = '';
-          let finalChunk: ChatStreamChunk = {};
-
-          const streamResult = aiOverviewChatService.chatStream({ message: content });
-          await (async () => {
-            for await (const chunk of streamResult) {
-              fullContent += chunk.content;
-
-              // Capture the final chunk with all metadata
-              if (chunk.done) {
-                finalChunk = chunk;
-              }
-
-              // Update the message with accumulated content and metadata
-              set((state) => ({
-                creationChat: {
-                  ...state.creationChat,
-                  messages: state.creationChat.messages.map(msg =>
-                    msg.id === assistantMessageId
-                      ? {
-                          ...msg,
-                          content: fullContent,
-                          ...(chunk.done && chunk.goalPreview && {
-                          goalPreview: chunk.goalPreview,
-                          awaitingConfirmation: chunk.awaitingConfirmation,
-                        }),
-                      }
-                      : msg
-                  ),
-                  ...(chunk.done && { isLoading: false }),
-                },
-              }));
-            }
-          })();
-
-          // If message has goalPreview awaiting confirmation, store commands and wait for user
-          if (finalChunk.awaitingConfirmation && finalChunk.goalPreview) {
-            set({
-              pendingCommands: {
-                chatId: 'creation',
-                commands: finalChunk.commands || [],
-                timestamp: Date.now(),
-              },
-            });
-            get().setLatestProposal('creation', assistantMessageId);
-            return;
-          }
-
-          // Execute commands from the response
-          const commands = finalChunk.commands || [];
-          if (commands.length > 0) {
-            for (const cmd of commands) {
-              if (cmd.type === 'CREATE_SUBGOAL') {
-                await goalsStoreActions().createSubgoal(cmd.data, cmd.data.parentGoalId || '');
-              }
-            }
-            await goalsStoreActions().fetchGoals();
-          }
-        } catch (streamError) {
-          console.error('Streaming failed, falling back to non-streaming chat:', streamError);
-          // Fallback to non-streaming overview chat
-          const chatResponse = await aiOverviewChatService.chat({ message: content });
-
-          set((state) => ({
+      let fullContent = '';
+      let finalChunk: ChatStreamChunk = {};
+      try {
+        for await (const chunk of aiOverviewChatService.chatStream({ message: content }, signal)) {
+          if (!isCurrent()) return;
+          fullContent += chunk.content ?? '';
+          if (chunk.done) finalChunk = chunk;
+          set(state => ({
             creationChat: {
               ...state.creationChat,
-              messages: state.creationChat.messages.map(msg =>
-                msg.id === assistantMessageId
-                  ? mergeAssistantMetadata(msg, chatResponse.content, chatResponse)
-                  : msg
-              ),
-              isLoading: false,
+              messages: state.creationChat.messages.map(message => message.id === assistantMessageId
+                ? {
+                    ...message,
+                    content: fullContent,
+                    ...(chunk.done && chunk.goalPreview && {
+                      goalPreview: chunk.goalPreview,
+                      awaitingConfirmation: chunk.awaitingConfirmation,
+                    }),
+                  }
+                : message),
             },
           }));
+        }
+      } catch (streamError) {
+        if (!isCurrent()) return;
+        console.error('Streaming failed, falling back to non-streaming chat:', streamError);
+        const response = await aiOverviewChatService.chat({ message: content }, signal);
+        if (!isCurrent()) return;
+        set(state => ({
+          creationChat: {
+            ...state.creationChat,
+            messages: state.creationChat.messages.map(message => message.id === assistantMessageId
+              ? mergeAssistantMetadata(message, response.content, response)
+              : message),
+          },
+          ...(response.commands?.length && {
+            pendingCommands: { chatId: 'creation', commands: response.commands, timestamp: Date.now() },
+          }),
+        }));
+        return;
+      }
 
-          if (chatResponse.commands && chatResponse.commands.length > 0) {
-            set({
-              pendingCommands: {
-                chatId: 'creation',
-                commands: chatResponse.commands as unknown as ChatCommand[],
-                timestamp: Date.now(),
-              },
-            });
-          }
+      if (!isCurrent()) return;
+      if (finalChunk.awaitingConfirmation && finalChunk.goalPreview) {
+        set({ pendingCommands: { chatId: 'creation', commands: finalChunk.commands || [], timestamp: Date.now() } });
+        get().setLatestProposal('creation', assistantMessageId);
+        return;
+      }
+
+      const commands = finalChunk.commands || [];
+      for (const cmd of commands) {
+        if (!isCurrent()) return;
+        if (cmd.type === 'CREATE_SUBGOAL') {
+          await goalsStoreActions().createSubgoal(cmd.data, cmd.data.parentGoalId || '');
         }
       }
+      if (commands.length && isCurrent()) await goalsStoreActions().fetchGoals();
     } catch (error) {
+      if (!isCurrent()) return;
       console.error('AI chat error:', error);
-      const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: getCreationResponse(content),
-        timestamp: new Date(),
+      const assistant: Message = {
+        id: crypto.randomUUID(), role: 'assistant', content: getCreationResponse(content), timestamp: new Date(),
       };
-
-      set((state) => ({
+      set(state => ({
         creationChat: {
           ...state.creationChat,
-          messages: [...state.creationChat.messages, assistantMessage],
-          isLoading: false,
+          messages: [
+            ...state.creationChat.messages.filter(message => message.id !== request.assistantMessageId || message.content),
+            assistant,
+          ],
         },
       }));
+    } finally {
+      if (isCurrent()) {
+        activeCreationRequest = undefined;
+        set(state => ({ creationChat: { ...state.creationChat, isLoading: false } }));
+      }
     }
+  },
+
+  stopCreationStream: () => {
+    const request = activeCreationRequest;
+    if (!request || useAuthStore.getState().isDemoMode) return;
+    activeCreationRequest = undefined;
+    request.controller.abort();
+
+    set(state => ({
+      creationChat: {
+        ...state.creationChat,
+        isLoading: false,
+        messages: state.creationChat.messages.filter(message => message.id !== request.assistantMessageId || message.content),
+      },
+    }));
   },
 
   // ========== Goal Chat Actions ==========
 
   sendGoalMessage: async (goalId, content) => {
+    if (useAuthStore.getState().isDemoMode) {
+      const userMessage: Message = {
+        id: crypto.randomUUID(), role: 'user', content, timestamp: new Date(),
+      };
+      set(state => ({
+        goalChats: {
+          ...state.goalChats,
+          [goalId]: {
+            messages: [...(state.goalChats[goalId]?.messages ?? []), userMessage, demoGoalReply()],
+            isLoading: false,
+          },
+        },
+      }));
+      return;
+    }
     const goals = getGoals();
     const goal = goals.find(g => g.id === goalId);
     const streamId = `goal-${goalId}-${Date.now()}`;
@@ -637,6 +673,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   // ========== Overview Chat Actions ==========
 
   fetchOverviewChat: async () => {
+    if (useAuthStore.getState().isDemoMode) {
+      set(state => state.overviewChat ? state : { overviewChat: { messages: [], isLoading: false } });
+      return;
+    }
     try {
       const chat = await chatsService.getOverviewChat();
           set({
@@ -657,6 +697,18 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   },
 
   sendOverviewMessage: async (content: string) => {
+    if (useAuthStore.getState().isDemoMode) {
+      const userMessage: Message = {
+        id: crypto.randomUUID(), role: 'user', content, timestamp: new Date(),
+      };
+      set(state => ({
+        overviewChat: {
+          messages: [...(state.overviewChat?.messages ?? []), userMessage, demoOverviewReply()],
+          isLoading: false,
+        },
+      }));
+      return;
+    }
     const streamId = `overview-${Date.now()}`;
 
     const userMessage: Message = {
@@ -764,6 +816,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   },
 
   stopOverviewStream: async () => {
+    if (useAuthStore.getState().isDemoMode) return;
     try {
       await aiOverviewChatService.stopStream();
       set((state) => ({
@@ -781,7 +834,13 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
 
   // ========== Category Chat Actions ==========
 
-  fetchCategoryChat: async (categoryId: 'items' | 'finances' | 'actions') => {
+  fetchCategoryChat: async (categoryId: CategoryId) => {
+    if (useAuthStore.getState().isDemoMode) {
+      set(state => state.categoryChats[categoryId] ? state : {
+        categoryChats: { ...state.categoryChats, [categoryId]: { messages: [], isLoading: false } },
+      });
+      return;
+    }
     try {
       const chat = await chatsService.getCategoryChat(categoryId);
           set((state) => ({
@@ -807,7 +866,22 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     }
   },
 
-  sendCategoryMessage: async (categoryId: 'items' | 'finances' | 'actions', content: string) => {
+  sendCategoryMessage: async (categoryId: CategoryId, content: string) => {
+    if (useAuthStore.getState().isDemoMode) {
+      const userMessage: Message = {
+        id: crypto.randomUUID(), role: 'user', content, timestamp: new Date(),
+      };
+      set(state => ({
+        categoryChats: {
+          ...state.categoryChats,
+          [categoryId]: {
+            messages: [...(state.categoryChats[categoryId]?.messages ?? []), userMessage, demoCategoryReply(categoryId)],
+            isLoading: false,
+          },
+        },
+      }));
+      return;
+    }
     const streamId = `${categoryId}-${Date.now()}`;
 
     const userMessage: Message = {
@@ -959,7 +1033,8 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     }
   },
 
-  stopCategoryStream: async (categoryId: 'items' | 'finances' | 'actions') => {
+  stopCategoryStream: async (categoryId: CategoryId) => {
+    if (useAuthStore.getState().isDemoMode) return;
     try {
       await aiSpecialistChatService.stopStream(categoryId);
       set((state) => ({
@@ -983,6 +1058,8 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   // ========== Goal Chat Fetch ==========
 
   fetchGoalChat: async (goalId: string) => {
+    if (useAuthStore.getState().isDemoMode) return;
+
     try {
       const chat = await chatsService.getGoalChat(goalId);
       set((state) => ({
@@ -1013,6 +1090,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   },
 
   stopGoalStream: async (goalId: string) => {
+    if (useAuthStore.getState().isDemoMode) return;
     try {
       await aiGoalChatService.stopStream(goalId);
       set((state) => ({
@@ -1022,7 +1100,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
             ? { ...state.goalChats[goalId], isLoading: false }
             : { messages: [], isLoading: false },
         },
-        activeStreams: new Set([...state.activeStreams].filter(id => !id.startsWith(`goal-${goalId}`))),
+        activeStreams: new Set([...state.activeStreams].filter(id => !isGoalStreamFor(id, goalId))),
       }));
     } catch (error) {
       console.error(`Failed to stop goal stream for ${goalId}:`, error);
@@ -1046,6 +1124,10 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
     }
 
     const { chatId, commands } = pending;
+    if (chatId === 'creation' && useAuthStore.getState().isDemoMode) {
+      set({ pendingCommands: null });
+      return;
+    }
 
     try {
       if (chatId === 'overview' || chatId === 'creation') {
@@ -1303,7 +1385,9 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
 
   stopGoalCreation: async () => {
     set({ isCreatingGoal: false });
-    await aiGoalCreationService.cancelSession();
+    if (!useAuthStore.getState().isDemoMode) {
+      await aiGoalCreationService.cancelSession();
+    }
     set({
       creationChat: {
         messages: [{
@@ -1318,6 +1402,7 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   },
 
   confirmGoalCreation: async () => {
+    if (useAuthStore.getState().isDemoMode) return;
     try {
       const response = await aiGoalCreationService.confirmGoal();
 
@@ -1378,6 +1463,49 @@ export const useChatStore = create<ChatStoreState>()((set, get) => ({
   // ========== Message Editing ==========
 
   editMessage: async (chatType: 'overview' | 'category' | 'goal', chatId: string, messageId: string, newContent: string) => {
+    if (chatType === 'goal' && useAuthStore.getState().isDemoMode) {
+      set(state => {
+        const chat = state.goalChats[chatId];
+        const index = chat?.messages.findIndex(message => message.id === messageId && message.role === 'user') ?? -1;
+        if (!chat || index < 0) return state;
+        const messages = [
+          ...chat.messages.slice(0, index),
+          { ...chat.messages[index], content: newContent },
+          demoGoalReply(),
+        ];
+        return { goalChats: { ...state.goalChats, [chatId]: { messages, isLoading: false } } };
+      });
+      return;
+    }
+    if (chatType === 'overview' && useAuthStore.getState().isDemoMode) {
+      set(state => {
+        const chat = state.overviewChat;
+        const index = chat?.messages.findIndex(message => message.id === messageId && message.role === 'user') ?? -1;
+        if (!chat || index < 0) return state;
+        return {
+          overviewChat: {
+            messages: [...chat.messages.slice(0, index), { ...chat.messages[index], content: newContent }, demoOverviewReply()],
+            isLoading: false,
+          },
+        };
+      });
+      return;
+    }
+    if (chatType === 'category' && useAuthStore.getState().isDemoMode) {
+      const categoryId = chatId as CategoryId;
+      set(state => {
+        const chat = state.categoryChats[categoryId];
+        const index = chat?.messages.findIndex(message => message.id === messageId && message.role === 'user') ?? -1;
+        if (!chat || index < 0) return state;
+        const messages = [
+          ...chat.messages.slice(0, index),
+          { ...chat.messages[index], content: newContent },
+          demoCategoryReply(categoryId),
+        ];
+        return { categoryChats: { ...state.categoryChats, [categoryId]: { messages, isLoading: false } } };
+      });
+      return;
+    }
     try {
       const targetChatId = chatType === 'overview' ? 'overview' : chatId;
       await chatsService.editMessage(targetChatId, messageId, newContent);

@@ -51,13 +51,18 @@ export function calculateActionGoalProgress(goal: ActionGoal): number {
   return breakdown.totalProgress;
 }
 
+// Scale first: (28750 / 50000) * 100 falls just below 57.5 and displays as 57%.
+export function balanceProgress({ currentBalance, targetBalance }: Pick<FinanceGoal, 'currentBalance' | 'targetBalance'>): number {
+  return targetBalance > 0 ? Math.min((currentBalance * 100) / targetBalance, 100) : 0;
+}
+
 /**
  * Calculate progress for finance goals
  */
 export function calculateFinanceGoalProgress(goal: FinanceGoal): number {
   if (!goal.targetBalance || goal.targetBalance <= 0) return 0;
   
-  const localProgress = Math.min((goal.currentBalance / goal.targetBalance) * 100, 100);
+  const localProgress = balanceProgress(goal);
   
   // If no subgoals, just return local progress
   if (!goal.subgoals || goal.subgoals.length === 0) {
@@ -123,25 +128,15 @@ export function getProgressBreakdown(goal: ActionGoal): ProgressBreakdown {
   const totalObjectives = localTasksTotal + subgoalsTotal;
   const completedObjectives = localTasksCompleted + subgoalsCompleted;
   
-  // Calculate total progress
-  let totalProgress = 0;
-  if (totalObjectives > 0) {
-    totalProgress = Math.round((completedObjectives / totalObjectives) * 100);
-  }
-  
-  // For true 100%, ALL tasks AND ALL subgoals must be complete
-  const isFullyComplete = 
-    localTasksCompleted === localTasksTotal && 
-    subgoalsCompleted === subgoalsTotal &&
-    totalObjectives > 0;
-  
-  // Enforce 100% only when truly complete
-  if (!isFullyComplete && totalProgress === 100) {
-    totalProgress = 99;
-  }
-  if (isFullyComplete) {
-    totalProgress = 100;
-  }
+  // With no checklist or subgoals, use the progress reported by the Service.
+  const reportedProgress = Number.isFinite(goal.completionPercentage) ? goal.completionPercentage : 0;
+  const isFullyComplete = totalObjectives > 0
+    ? completedObjectives === totalObjectives
+    : reportedProgress >= 100;
+  const progress = totalObjectives > 0
+    ? (completedObjectives / totalObjectives) * 100
+    : reportedProgress;
+  const totalProgress = isFullyComplete ? 100 : Math.max(0, Math.min(99, Math.round(progress)));
   
   return {
     localTasksCompleted,

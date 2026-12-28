@@ -1,3 +1,4 @@
+import { ListLoadError } from '@/components/ui/ListLoadError';
 import { FormEvent, useMemo, useState } from 'react';
 import { Archive, Check, ChevronDown, Pencil, Plus, RotateCcw, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,8 +10,28 @@ import { cn } from '@/lib/utils';
 import { useTodoStore } from '@/store/useTodoStore';
 import type { Todo } from '@/types/todo';
 
+type ArchiveAction = { pending?: Promise<void>; restoring?: boolean; toastId?: string | number };
+// Toasts outlive the view when navigating away and back.
+const archiveActions = new Map<string, ArchiveAction>();
+const isArchived = (id: string) =>
+  useTodoStore.getState().items.some(item => item.id === id && item.status === 'archived');
+
+function forgetArchiveAction(id: string, action: ArchiveAction) {
+  if (archiveActions.get(id) !== action) return false;
+  archiveActions.delete(id);
+  return true;
+}
+
+function cancelArchiveAction(id: string) {
+  const action = archiveActions.get(id);
+  if (action && forgetArchiveAction(id, action) && action.toastId !== undefined) {
+    toast.dismiss(action.toastId);
+  }
+  return action;
+}
+
 export function TodoView() {
-  const { items, isLoading, error, createItem, updateItem, archiveItem } = useTodoStore();
+  const { items, isLoading, error, fetchItems, createItem, updateItem, archiveItem } = useTodoStore();
   const [title, setTitle] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -23,7 +44,7 @@ export function TodoView() {
   const addTodo = async (event: FormEvent) => {
     event.preventDefault();
     const nextTitle = title.trim();
-    if (!nextTitle) return;
+    if (!nextTitle || isLoading) return;
     try {
       await createItem({ title: nextTitle });
       setTitle('');
@@ -49,13 +70,54 @@ export function TodoView() {
   };
 
   const archive = async (item: Todo) => {
+    if (isArchived(item.id)) return;
+    cancelArchiveAction(item.id);
+    const action: ArchiveAction = {};
+    archiveActions.set(item.id, action);
+    const expire = () => forgetArchiveAction(item.id, action);
     try {
-      await archiveItem(item.id);
-      toast('Todo archived', {
-        action: { label: 'Undo', onClick: () => void updateItem(item.id, { status: item.status }) },
+      action.pending = archiveItem(item.id);
+      await action.pending;
+      action.pending = undefined;
+      if (archiveActions.get(item.id) !== action || action.restoring) return;
+      if (!isArchived(item.id)) {
+        expire();
+        return;
+      }
+      action.toastId = toast('Todo archived', {
+        onDismiss: expire,
+        onAutoClose: expire,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            if (!expire() || !isArchived(item.id)) return;
+            void updateItem(item.id, { status: item.status }).catch(() => toast.error('Could not undo that archive'));
+          },
+        },
       });
     } catch {
+      expire();
       toast.error('Could not archive that todo');
+    }
+  };
+
+  const restore = async (id: string) => {
+    const action = archiveActions.get(id);
+    if (action?.restoring) return;
+    // An optimistic archive can expose Restore before its request finishes.
+    // Wait for that write so its response cannot overwrite the restore.
+    if (action?.pending) {
+      action.restoring = true;
+      try {
+        await action.pending;
+      } catch {
+        return; // The archive already rolled back and reported the failure.
+      }
+      if (archiveActions.get(id) !== action) return;
+    }
+    cancelArchiveAction(id);
+    if (isArchived(id)) {
+      await updateItem(id, { status: 'active' }).catch(() => toast.error('Could not restore that todo'));
     }
   };
 
@@ -84,7 +146,7 @@ export function TodoView() {
             {item.notes && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{item.notes}</p>}
           </div>
           {item.status === 'archived' ? (
-            <Button size="icon" variant="ghost" aria-label={`Restore ${item.title}`} onClick={() => void updateItem(item.id, { status: 'active' })}><RotateCcw className="h-4 w-4" /></Button>
+            <Button size="icon" variant="ghost" aria-label={`Restore ${item.title}`} onClick={() => void restore(item.id)}><RotateCcw className="h-4 w-4" /></Button>
           ) : (
             <div className="flex opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
               <Button size="icon" variant="ghost" aria-label={`Edit ${item.title}`} onClick={() => beginEdit(item)}><Pencil className="h-4 w-4" /></Button>
@@ -100,11 +162,11 @@ export function TodoView() {
     <div className="mx-auto max-w-3xl space-y-6">
       <form onSubmit={addTodo} className="flex gap-2 rounded-2xl border border-primary/20 bg-card/80 p-3 shadow-sm">
         <Input aria-label="New todo" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="What needs doing?" maxLength={200} />
-        <Button type="submit" disabled={!title.trim()}><Plus className="mr-1 h-4 w-4" />Add</Button>
+        <Button type="submit" disabled={!title.trim() || isLoading}><Plus className="mr-1 h-4 w-4" />Add</Button>
       </form>
 
-      {isLoading && <div className="rounded-xl border border-border bg-card/60 p-8 text-center text-muted-foreground">Loading your todos…</div>}
-      {error && <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-destructive">{error}</div>}
+      {isLoading && <div role="status" className="rounded-xl border border-border bg-card/60 p-8 text-center text-muted-foreground">Loading your todos…</div>}
+      {error && <ListLoadError message={error} retry={fetchItems} />}
       {!isLoading && !error && active.length === 0 && completed.length === 0 && (
         <div className="rounded-2xl border border-dashed border-border p-10 text-center">
           <Check className="mx-auto mb-3 h-8 w-8 text-primary" />

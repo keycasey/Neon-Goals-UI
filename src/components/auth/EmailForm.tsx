@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Eye, EyeOff, Mail, Lock, AlertCircle } from 'lucide-react';
 import { authService } from '@/services/authService';
-import { validateEmail, validatePassword, getPasswordStrength } from '@/lib/validation';
+import { validateEmail } from '@/lib/validation';
 import { cn } from '@/lib/utils';
 import type { User } from '@/types/goals';
 
@@ -34,15 +34,6 @@ export const EmailForm: React.FC<EmailFormProps> = ({
     }
   };
 
-  const handlePasswordBlur = () => {
-    if (password) {
-      const validation = validatePassword(password);
-      setPasswordError(validation.errors[0] || '');
-    } else {
-      setPasswordError('');
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -53,15 +44,15 @@ export const EmailForm: React.FC<EmailFormProps> = ({
 
     // Validate
     const emailValidation = validateEmail(email);
-    const passwordValidation = validatePassword(password);
 
     if (!emailValidation.valid) {
       setEmailError(emailValidation.errors[0]);
       return;
     }
 
-    if (!passwordValidation.valid) {
-      setPasswordError(passwordValidation.errors[0]);
+    // Sign-in uses existing credentials; only the Service validates them.
+    if (!password) {
+      setPasswordError('Password is required');
       return;
     }
 
@@ -84,8 +75,6 @@ export const EmailForm: React.FC<EmailFormProps> = ({
       setIsLoading(false);
     }
   };
-
-  const passwordStrength = password ? getPasswordStrength(password) : null;
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -139,7 +128,6 @@ export const EmailForm: React.FC<EmailFormProps> = ({
             type={showPassword ? 'text' : 'password'}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            onBlur={handlePasswordBlur}
             placeholder="••••••••"
             className={cn(
               "w-full pl-11 pr-12 py-3 rounded-xl bg-muted/50 border border-border/50",
@@ -157,33 +145,6 @@ export const EmailForm: React.FC<EmailFormProps> = ({
             {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
           </button>
         </div>
-
-        {/* Password Strength Indicator */}
-        {password && passwordStrength && (
-          <div className="space-y-1.5">
-            <div className="flex gap-1">
-              {[0, 1, 2, 3, 4].map((level) => (
-                <div
-                  key={level}
-                  className={cn(
-                    "h-1 flex-1 rounded-full transition-all duration-300",
-                    level <= passwordStrength.score
-                      ? passwordStrength.color
-                      : "bg-muted"
-                  )}
-                />
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Password strength: <span className={cn(
-                passwordStrength.score <= 1 ? "text-destructive" :
-                passwordStrength.score <= 2 ? "text-warning" :
-                passwordStrength.score <= 3 ? "text-primary" :
-                "text-green-500"
-              )}>{passwordStrength.label}</span>
-            </p>
-          </div>
-        )}
 
         <AnimatePresence>
           {passwordError && (

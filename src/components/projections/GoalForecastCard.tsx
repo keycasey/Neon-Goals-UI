@@ -1,3 +1,4 @@
+import { balanceProgress } from '@/lib/progressCalculator';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Target, HelpCircle } from 'lucide-react';
@@ -40,7 +41,7 @@ export const GoalForecastCard: React.FC = () => {
       </p>
 
       {forecasts.map((fc) => {
-        const progress = Math.min((fc.currentBalance / fc.targetBalance) * 100, 100);
+        const progress = balanceProgress(fc);
         const dateLabel = formatDate(fc.projectedCompletionDate);
 
         return (

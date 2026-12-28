@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/store/useAuthStore';
 import React, { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Layers, GitCompare, ChevronLeft, ChevronRight, Heart, Zap } from 'lucide-react';
@@ -49,6 +50,7 @@ export const CandidateScanner: React.FC<CandidateScannerProps> = ({
   const [mode, setMode] = useState<'feed' | 'compare'>('feed');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [animation, setAnimation] = useState<ScannerAnimation>('idle');
+  const isDemo = useAuthStore(state => state.isDemoMode);
   const [focusedShortlistItem, setFocusedShortlistItem] = useState<ManagedCandidate | null>(null);
 
   // Get IDs of shortlisted and denied candidates for filtering (handle null/undefined)
@@ -285,6 +287,7 @@ export const CandidateScanner: React.FC<CandidateScannerProps> = ({
       >
         <button
           onClick={onClose}
+          aria-label="Exit Scanner"
           className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
         >
           <X className="w-5 h-5" />
@@ -295,6 +298,7 @@ export const CandidateScanner: React.FC<CandidateScannerProps> = ({
         <div className="flex items-center gap-1 p-1 rounded-xl bg-muted/30">
           <button
             onClick={() => setMode('feed')}
+            aria-label="Feed"
             className={cn(
               "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all",
               mode === 'feed'
@@ -307,6 +311,7 @@ export const CandidateScanner: React.FC<CandidateScannerProps> = ({
           </button>
           <button
             onClick={() => setMode('compare')}
+            aria-label="Compare"
             className={cn(
               "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all",
               mode === 'compare'
@@ -329,6 +334,10 @@ export const CandidateScanner: React.FC<CandidateScannerProps> = ({
           </span>
         </div>
       </motion.div>
+
+      {isDemo && (
+        <p className="px-4 py-2 text-sm text-muted-foreground">Sample offers only. No live stock checks or purchases in Demo Mode.</p>
+      )}
 
       {/* Main Content */}
       <div className="flex-1 relative overflow-hidden flex flex-col">
@@ -393,6 +402,7 @@ export const CandidateScanner: React.FC<CandidateScannerProps> = ({
                     const current = prospects[currentIndex];
                     if (current) handleLike(current);
                   }}
+                  aria-label="Add to shortlist"
                   disabled={currentIndex >= prospects.length}
                   className="p-5 rounded-full bg-gradient-to-br from-primary/20 to-primary/40 border-2 border-primary text-primary hover:neon-glow-cyan transition-all disabled:opacity-50"
                 >

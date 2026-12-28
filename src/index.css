@@ -85,6 +85,45 @@
     --gradient-cyber: linear-gradient(180deg, hsl(var(--background)), hsl(var(--background-deep)));
   }
 
+  :root[data-theme="cyberpunk"] {
+    --background: 244 56% 8%;
+    --background-deep: 213 72% 12%;
+    --card: 238 44% 15%;
+    --primary: 270 100% 78%;
+    --secondary: 184 100% 55%;
+    --accent: 193 100% 62%;
+    --muted: 236 32% 23%;
+    --border: 246 41% 34%;
+  }
+
+  :root[data-theme="synthwave"] {
+    --background: 312 50% 8%;
+    --background-deep: 345 64% 14%;
+    --card: 316 42% 15%;
+    --primary: 328 100% 74%;
+    --secondary: 27 100% 61%;
+    --accent: 40 100% 65%;
+    --muted: 319 32% 23%;
+    --border: 328 40% 33%;
+  }
+
+  :root:is([data-theme="cyberpunk"], [data-theme="synthwave"]) {
+    --primary-glow: var(--primary) / 0.5;
+    --secondary-glow: var(--secondary) / 0.5;
+    --accent-glow: var(--accent) / 0.5;
+    --secondary-foreground: var(--background);
+    --accent-foreground: var(--background);
+    --card-glass: var(--card) / 0.8;
+    --popover: var(--card);
+    --input: var(--muted);
+    --ring: var(--primary);
+    --sidebar-background: var(--background-deep);
+    --sidebar-primary: var(--primary);
+    --sidebar-accent: var(--muted);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--primary);
+  }
+
   .dark {
     --background: 222 47% 5%;
     --background-deep: 260 40% 8%;
@@ -520,4 +559,10 @@
       border-color: rgba(255, 255, 255, 0.6);
     }
   }
+}
+
+/* Sonner keeps dismissed notifications mounted during their exit animation.
+   Retire the old action immediately, without shifting the toast layout. */
+[data-sonner-toast][data-removed="true"] [data-action] {
+  visibility: hidden;
 }
