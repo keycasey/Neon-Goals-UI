@@ -1,4 +1,6 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import { ConnectedDecisions } from "@/features/decisions/ConnectedDecisions";
+import { useSearchParams } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SIDEBAR_WIDTH, SIDEBAR_HANDLE_WIDTH } from '@/components/layout/Sidebar';
 import { GoalGrid } from '@/components/goals/GoalGrid';
@@ -11,6 +13,7 @@ import { WishlistView } from '@/components/wishlist/WishlistView';
 import { TodoView } from '@/components/todos/TodoView';
 import { useViewStore } from '@/store/useViewStore';
 import { useGoalsStore } from '@/store/useGoalsStore';
+import { useAuthStore } from '@/store/useAuthStore';
 import { cn } from '@/lib/utils';
 import type { Goal } from '@/types/goals';
 
@@ -27,13 +30,19 @@ const findGoalById = (goals: Goal[], id: string): Goal | null => {
 };
 
 const Index = () => {
-  const [isDesktop, setIsDesktop] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() => window.innerWidth >= 1024);
   const [sortBy, setSortBy] = useState('createdAt');
   const [showArchived, setShowArchived] = useState(false);
-  const hasClearedGoal = React.useRef(false);
+  const [params] = useSearchParams();
+  const viewMode = useViewStore(state => state.viewMode);
+  const setActiveCategory = useViewStore(state => state.setActiveCategory);
+  useEffect(() => {
+    if (params.has("decision") || params.has("today")) setActiveCategory("today");
+  }, [params, setActiveCategory]);
 
-  const { sidebarOpen, setSidebarOpen, currentGoalId, closeGoal, activeCategory, isChatMinimized } = useViewStore();
-  const { goals } = useGoalsStore();
+  const { sidebarOpen, currentGoalId, closeGoal, activeCategory, isChatMinimized } = useViewStore();
+  const { goals, isLoading, error, fetchGoals } = useGoalsStore();
+  const demo = useAuthStore(state => state.isDemoMode);
 
   // Track desktop breakpoint for responsive sidebar margin
   useEffect(() => {
@@ -43,36 +52,17 @@ const Index = () => {
     return () => window.removeEventListener('resize', checkDesktop);
   }, []);
 
-  // Clear any lingering goal state when navigating to homepage (only once)
-  useEffect(() => {
-    if (!hasClearedGoal.current && currentGoalId) {
-      closeGoal();
-      hasClearedGoal.current = true;
-    }
-  }, [currentGoalId, closeGoal]);
+  // Clear selection left by the previous route on entry, not on the first
+  // selection made from this page.
+  useLayoutEffect(() => {
+    if (useViewStore.getState().currentGoalId) closeGoal();
+  }, [closeGoal]);
 
   // Find current goal - search recursively through subgoals
   const currentGoal = useMemo(() => {
     if (!currentGoalId) return null;
     return findGoalById(goals, currentGoalId);
   }, [currentGoalId, goals]);
-
-  // Handle sidebar open/close based on screen size
-  useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth >= 1024) {
-        setSidebarOpen(true);
-      } else {
-        setSidebarOpen(false);
-      }
-    };
-
-    // Set initial state based on screen size
-    handleResize();
-
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [setSidebarOpen]);
 
   const getCategoryTitle = () => {
     switch (activeCategory) {
@@ -134,19 +124,37 @@ const Index = () => {
             </p>
           </div>
 
-          {activeCategory === 'today' && <TodayDashboard />}
+          {(!isFocusView || activeCategory === 'today') && (
+            <>
+              {isLoading && !goals.length && <p role="status">Loading goals…</p>}
+              {error && (
+                <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-card p-4">
+                  <span>
+                    {goals.length ? 'Could not refresh goals. Showing the last loaded goals.' : 'Could not load goals.'}
+                    {error === 'rate-limited' && ' Too many requests. Wait a moment before retrying.'}
+                  </span>
+                  <button type="button" className="rounded-lg border px-4 py-2 text-primary" onClick={() => void fetchGoals()}>
+                    Retry
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+          {activeCategory === 'today' && <TodayDashboard decisions={<ConnectedDecisions key="decisions" />} />}
           {activeCategory === 'todos' && <TodoView />}
           {activeCategory === 'wishlist' && <WishlistView />}
 
           {/* Projection Card on overview (motivation-first, lightweight) */}
-          {!isFocusView && activeCategory === 'all' && (
+          {!demo && activeCategory === 'all' && viewMode !== 'kanban' && (
             <OverviewProjectionCard className="mb-6" />
           )}
 
           {/* Full Financial Summary on finance category (detailed, analytical) */}
-          {!isFocusView && activeCategory === 'finances' && (
-            <FinancialSummary className="mb-6" />
-          )}
+          {activeCategory === 'finances' && (demo ? (
+            <p className="mb-6 rounded-xl border bg-card p-4 text-sm text-muted-foreground">
+              Demo shows sample financial goals. Sign in to your own account to link accounts and see projections.
+            </p>
+          ) : <FinancialSummary className="mb-6" />)}
 
           {/* Sort Bar */}
           {!isFocusView && (
@@ -160,7 +168,11 @@ const Index = () => {
           )}
 
           {/* Goal Cards Grid */}
-          {!isFocusView && <GoalGrid sortBy={sortBy} showArchived={showArchived} />}
+          {!isFocusView && (
+            <>
+              {(goals.length > 0 || (!isLoading && !error)) && <GoalGrid sortBy={sortBy} showArchived={showArchived} />}
+            </>
+          )}
         </main>
       </motion.div>
 

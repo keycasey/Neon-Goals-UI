@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { User, Settings } from '@/types/goals';
-import { authService } from '@/services/authService';
+import { authService, type UserProfileResponse } from '@/services/authService';
 import { usersService } from '@/services/usersService';
 import { useAppStore } from './useAppStore';
 import { ApiClientError } from '@/services/apiClient';
@@ -12,13 +12,25 @@ const defaultSettings: Settings = {
   displayName: 'User',
 };
 
+function loadDemoTheme(): Settings['theme'] {
+  try {
+    const value = localStorage.getItem('neon-demo-theme');
+    if (value === 'cyberpunk' || value === 'synthwave') return value;
+  } catch {
+    // Storage may be disabled.
+  }
+  return defaultSettings.theme;
+}
+
 interface AuthState {
+  demoTheme: Settings['theme'];
+  setDemoTheme: (theme: Settings['theme']) => void;
   user: User | null;
   settings: Settings;
   isDemoMode: boolean;
   isLoading: boolean;
   error: string | null;
-  setUser: (user: User | null) => void;
+  setUser: (user: UserProfileResponse | null) => void;
   updateSettings: (settings: Partial<Settings>) => void;
   logout: () => void;
   setDemoMode: (enabled: boolean) => void;
@@ -30,13 +42,27 @@ interface AuthState {
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
+      demoTheme: loadDemoTheme(),
+      setDemoTheme: (demoTheme) => {
+        set({ demoTheme });
+        try {
+          localStorage.setItem('neon-demo-theme', demoTheme);
+        } catch {
+          // Keep this visit's palette in memory.
+        }
+      },
       user: null,
       settings: defaultSettings,
       isDemoMode: false,
       isLoading: false,
       error: null,
 
-      setUser: (user) => set({ user }),
+      setUser: (profile) => set((state) => {
+        if (!profile) return { user: null, settings: defaultSettings, isLoading: false };
+        const { settings, ...user } = profile;
+        const previous = user.id === state.user?.id ? state.settings : defaultSettings;
+        return { user, settings: { ...previous, ...settings }, isLoading: false, error: null };
+      }),
 
       updateSettings: (newSettings) => set((state) => ({
         settings: { ...state.settings, ...newSettings },
@@ -45,7 +71,7 @@ export const useAuthStore = create<AuthState>()(
       logout: () => {
         authService.logout();
         useAppStore.getState().resetUserScopedState();
-        set({ user: null, isDemoMode: false, error: null, isLoading: false });
+        set({ user: null, settings: defaultSettings, isDemoMode: false, error: null, isLoading: false });
       },
 
       setDemoMode: (isDemoMode) => set({ isDemoMode }),
@@ -57,9 +83,10 @@ export const useAuthStore = create<AuthState>()(
           const { settings, ...user } = profile;
           set((state) => ({
             user,
-            settings: settings
-              ? { ...state.settings, ...settings }
-              : state.settings,
+            settings: {
+              ...(state.user?.id === user.id ? state.settings : defaultSettings),
+              ...settings,
+            },
             isLoading: false,
           }));
         } catch (error: unknown) {
@@ -69,7 +96,7 @@ export const useAuthStore = create<AuthState>()(
           if (is401) {
             authService.logout();
             useAppStore.getState().resetUserScopedState();
-            set({ user: null, error: null, isLoading: false, isDemoMode: false });
+            set({ user: null, settings: defaultSettings, error: null, isLoading: false, isDemoMode: false });
           } else {
             set({ error: 'Failed to fetch user profile', isLoading: false });
           }
@@ -77,14 +104,21 @@ export const useAuthStore = create<AuthState>()(
       },
 
       saveSettings: async (newSettings) => {
+        const { user, settings, isDemoMode } = get();
+        if (!user || isDemoMode) return;
+        const stillCurrent = () => get().user?.id === user.id && !get().isDemoMode;
+        if (newSettings.theme) set({ settings: { ...settings, theme: newSettings.theme } });
         try {
           set({ isLoading: true, error: null });
           await usersService.updateSettings(newSettings);
+          if (!stillCurrent()) return;
           set((state) => ({
             settings: { ...state.settings, ...newSettings },
             isLoading: false,
           }));
         } catch (error) {
+          if (!stillCurrent()) return;
+          if (newSettings.theme) get().updateSettings({ theme: settings.theme });
           console.error('Failed to save settings:', error);
           set({ error: 'Failed to save settings', isLoading: false });
         }
@@ -96,7 +130,7 @@ export const useAuthStore = create<AuthState>()(
           await get().fetchUser();
         } else {
           useAppStore.getState().resetUserScopedState();
-          set({ user: null, isDemoMode: false, error: null, isLoading: false });
+          set({ user: null, settings: defaultSettings, isDemoMode: false, error: null, isLoading: false });
         }
       },
     }),

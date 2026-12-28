@@ -1,3 +1,5 @@
+import { ProductImage } from './ProductImage';
+import { useAuthStore } from '@/store/useAuthStore';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { 
@@ -10,6 +12,7 @@ import {
   Clock,
   Tag
 } from 'lucide-react';
+import { balanceProgress, calculateActionGoalProgress } from '@/lib/progressCalculator';
 import { cn } from '@/lib/utils';
 import type { Goal, ItemGoal, FinanceGoal, ActionGoal } from '@/types/goals';
 
@@ -85,10 +88,10 @@ const getGoalProgress = (goal: Goal): number => {
       return 0; // Items don't have progress, use 0 or based on status
     case 'finance': {
       const financeGoal = goal as FinanceGoal;
-      return Math.min((financeGoal.currentBalance / financeGoal.targetBalance) * 100, 100);
+      return balanceProgress(financeGoal);
     }
     case 'action':
-      return (goal as ActionGoal).completionPercentage;
+      return calculateActionGoalProgress(goal as ActionGoal);
     default:
       return 0;
   }
@@ -130,6 +133,7 @@ export const GoalListCard: React.FC<GoalListCardProps> = ({
   const progress = getGoalProgress(goal);
 
   // Helper to check if an item goal has a valid selected candidate
+  const isDemo = useAuthStore(state => state.isDemoMode);
   const hasValidSelection = (itemGoal: ItemGoal) => {
     if (!itemGoal.selectedCandidateId) return false;
     return itemGoal.candidates?.some(c => c.id === itemGoal.selectedCandidateId) ?? false;
@@ -193,7 +197,7 @@ export const GoalListCard: React.FC<GoalListCardProps> = ({
         {goal.type === 'item' ? (
           <div className="size-10 shrink-0 aspect-square sm:size-14 rounded-xl overflow-hidden bg-muted flex items-center justify-center">
             {hasValidSelection(goal as ItemGoal) && (goal as ItemGoal).productImage ? (
-              <img
+              <ProductImage
                 src={(goal as ItemGoal).productImage}
                 alt={goal.title}
                 className="w-full h-full object-cover"
@@ -268,6 +272,7 @@ export const GoalListCard: React.FC<GoalListCardProps> = ({
         )}
         {goal.type === 'item' && hasValidSelection(goal as ItemGoal) && (
           <p className="text-lg font-heading font-bold neon-text-cyan">
+            {isDemo && <span className="block text-xs font-normal text-muted-foreground">Sample price</span>}
             ${(goal as ItemGoal).bestPrice.toLocaleString()}
           </p>
         )}
@@ -297,7 +302,7 @@ export const GoalListCard: React.FC<GoalListCardProps> = ({
             <RefreshCw className="w-4 h-4" />
           </button>
         )}
-        {goal.type === 'item' && hasValidSelection(goal as ItemGoal) && (
+        {!isDemo && goal.type === 'item' && hasValidSelection(goal as ItemGoal) && (
           <a
             href={(goal as ItemGoal).retailerUrl}
             target="_blank"

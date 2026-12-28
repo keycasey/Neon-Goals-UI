@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/store/useAuthStore';
 import React, { useState, useCallback } from 'react';
 import { motion, AnimatePresence, PanInfo, useMotionValue, useTransform } from 'framer-motion';
 import { Heart, X, Star, ExternalLink, Package, RefreshCw, ChevronLeft, ChevronRight, Zap } from 'lucide-react';
@@ -244,6 +245,7 @@ const CandidateCard: React.FC<CandidateCardProps> = ({
   isSelected,
   onSwipe,
 }) => {
+  const isDemo = useAuthStore(state => state.isDemoMode);
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-200, 200], [-15, 15]);
   const likeOpacity = useTransform(x, [0, 100], [0, 1]);
@@ -402,7 +404,7 @@ const CandidateCard: React.FC<CandidateCardProps> = ({
               📦 {candidate.estimatedDelivery}
             </span>
           )}
-          {candidate.inStock !== undefined && (
+          {!isDemo && candidate.inStock !== undefined && (
             <span className={cn(
               "font-medium",
               candidate.inStock ? "text-success" : "text-destructive"
@@ -412,17 +414,20 @@ const CandidateCard: React.FC<CandidateCardProps> = ({
           )}
         </div>
         
-        {/* View Link */}
-        <a
-          href={candidate.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
-          className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-muted/50 text-foreground hover:bg-muted transition-colors"
-        >
-          <ExternalLink className="w-4 h-4" />
-          View on {candidate.retailer}
-        </a>
+        {isDemo ? (
+          <p className="text-xs text-muted-foreground">Sample offer · Stock not checked</p>
+        ) : (
+          <a
+            href={candidate.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-muted/50 text-foreground hover:bg-muted transition-colors"
+          >
+            <ExternalLink className="w-4 h-4" />
+            View on {candidate.retailer}
+          </a>
+        )}
       </div>
     </motion.div>
   );

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronRight, Trash2, Archive } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { GoalCardActions } from './GoalCardActions';
 import { cn } from '@/lib/utils';
 import type { GroupGoal } from '@/types/goals';
 
@@ -51,34 +52,9 @@ export const GroupGoalCard: React.FC<GroupGoalCardProps> = ({
           'transform hover:scale-[1.02]'
         )}
       >
-        {/* Action buttons (hover) */}
-        <div className="absolute top-3 right-3 z-10 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-          {goal.status !== 'archived' && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onArchive(goal.id);
-              }}
-              className="p-2 rounded-lg bg-background/80 backdrop-blur-sm hover:bg-accent transition-colors neon-border-subtle"
-              aria-label="Archive"
-            >
-              <Archive className="w-4 h-4" />
-            </button>
-          )}
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete(goal.id);
-            }}
-            className="p-2 rounded-lg bg-background/80 backdrop-blur-sm hover:bg-destructive/20 transition-colors neon-border-subtle"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-
         {/* Header Section */}
-        <div className="p-6 border-b border-border/30">
-          <div className="flex items-start gap-4">
+        <div className="flex flex-wrap items-start gap-2 border-b border-border/30 p-6">
+          <div className="flex min-w-0 grow basis-52 items-start gap-4">
             {/* Group Icon */}
             <div
               className={cn(
@@ -102,6 +78,7 @@ export const GroupGoalCard: React.FC<GroupGoalCardProps> = ({
             {/* Chevron */}
             <ChevronRight className="w-5 h-5 text-muted-foreground flex-shrink-0 mt-1" />
           </div>
+          <GoalCardActions goal={goal} onArchive={onArchive} onDelete={onDelete} />
         </div>
 
         {/* Progress Bar */}

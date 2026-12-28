@@ -1,6 +1,6 @@
 import type { Goal } from '@/types/goals';
 
-const findGoalById = (goals: Goal[], id: string): Goal | null => {
+export const findGoalById = (goals: Goal[], id: string): Goal | null => {
   for (const goal of goals) {
     if (goal.id === id) return goal;
     if (goal.subgoals && goal.subgoals.length > 0) {
@@ -25,3 +25,14 @@ export const resolveGoalForRoute = (
 
   return findGoalById(goals, effectiveGoalId);
 };
+
+// The URL owns direct navigation. In-page drilldown may override it only while
+// the current stack belongs to that same route.
+export function visibleGoalId(
+  routeGoalId: string | undefined,
+  currentGoalId: string | null,
+  drilldownRootId: string | undefined,
+): string | undefined {
+  if (routeGoalId && drilldownRootId === routeGoalId && currentGoalId) return currentGoalId;
+  return routeGoalId;
+}

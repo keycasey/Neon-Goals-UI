@@ -1,9 +1,9 @@
+import { balanceProgress } from '@/lib/progressCalculator';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RefreshCw, TrendingUp, Target, Wallet, Landmark, Plus, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useGoalsStore } from '@/store/useGoalsStore';
-import { useFinanceStore } from '@/store/useFinanceStore';
 import { useProjectionStore } from '@/store/useProjectionStore';
 import type { FinanceGoal } from '@/types/goals';
 import { PlaidAccountCard } from '@/components/plaid/PlaidAccountCard';
@@ -77,7 +77,6 @@ const isDebtType = (type: string, subtype?: string) => {
 
 export const FinancialSummary: React.FC<FinancialSummaryProps> = ({ className }) => {
   const { goals } = useGoalsStore();
-  const { syncFinanceGoal } = useFinanceStore();
   const fetchOverview = useProjectionStore((s) => s.fetchOverview);
   const fetchCashflow = useProjectionStore((s) => s.fetchCashflow);
   const fetchGoalForecasts = useProjectionStore((s) => s.fetchGoalForecasts);
@@ -148,7 +147,7 @@ export const FinancialSummary: React.FC<FinancialSummaryProps> = ({ className })
   }).length;
 
   const syncAll = async () => {
-    if (isSyncingAll) {
+    if (isSyncingAll || accounts.length === 0) {
       return;
     }
 
@@ -172,8 +171,6 @@ export const FinancialSummary: React.FC<FinancialSummaryProps> = ({ className })
           throw error;
         }
       }
-      // Sync finance goals
-      financeGoals.forEach(goal => syncFinanceGoal(goal.id, goals));
       await refreshProjectionData();
       if (reconnectCount > 0) {
         syncToast.showError(
@@ -362,9 +359,10 @@ export const FinancialSummary: React.FC<FinancialSummaryProps> = ({ className })
               )}
               <button
                 onClick={syncAll}
-                disabled={isSyncingAll}
+                disabled={isSyncingAll || accounts.length === 0}
+                title={accounts.length === 0 ? 'No linked accounts to sync' : 'Sync all accounts'}
                 className={cn(
-                  "relative z-10 flex items-center justify-center p-2.5 rounded-lg min-w-[44px] min-h-[44px] transition-colors",
+                  "relative z-10 flex items-center justify-center p-2.5 rounded-lg min-w-[44px] min-h-[44px] transition-colors disabled:cursor-not-allowed disabled:opacity-60",
                   isSyncingAll
                     ? "cursor-not-allowed bg-background/90 text-primary"
                     : "bg-muted/50 text-foreground hover:bg-muted"
@@ -460,7 +458,7 @@ export const FinancialSummary: React.FC<FinancialSummaryProps> = ({ className })
         {financeGoals.length > 0 && (
           <div className="mt-6 space-y-3">
             {financeGoals.slice(0, 3).map((goal) => {
-              const progress = Math.min((goal.currentBalance / goal.targetBalance) * 100, 100);
+              const progress = balanceProgress(goal);
               
               return (
                 <div key={goal.id} className="space-y-1">

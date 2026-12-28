@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Archive, ArrowUpDown, LayoutGrid, List } from 'lucide-react';
+import { Archive, ArrowUpDown, LayoutGrid, List, Columns3 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useViewStore } from '@/store/useViewStore';
 import type { GoalCategory, ViewMode } from '@/types/goals';
@@ -119,6 +119,10 @@ export const GoalSortBar: React.FC<GoalSortBarProps> = ({
           aria-label="List view"
         >
           <List className="w-4 h-4" />
+        </button>
+        <button aria-label="Kanban view" aria-pressed={viewMode === 'kanban'} onClick={() => setViewMode('kanban')}
+          className="rounded-lg p-1.5 text-muted-foreground hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-primary">
+          <Columns3 className="h-4 w-4" />
         </button>
       </div>
     </motion.div>

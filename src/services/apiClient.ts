@@ -131,12 +131,13 @@ class ApiClient {
     return this.request<T>(endpoint, { method: 'GET' }, includeAuth);
   }
 
-  async post<T>(endpoint: string, data?: unknown, includeAuth = true): Promise<T> {
+  async post<T>(endpoint: string, data?: unknown, includeAuth = true, signal?: AbortSignal): Promise<T> {
     return this.request<T>(
       endpoint,
       {
         method: 'POST',
         body: JSON.stringify(data),
+        signal,
       },
       includeAuth,
     );
@@ -172,7 +173,7 @@ class ApiClient {
    * Streaming POST request for Server-Sent Events (SSE)
    * Returns a readable stream that emits SSE data
    */
-  async postStream(endpoint: string, data?: unknown, includeAuth = true): Promise<ReadableStream> {
+  async postStream(endpoint: string, data?: unknown, includeAuth = true, signal?: AbortSignal): Promise<ReadableStream> {
     // Prepend /api if not already present
     const apiEndpoint = endpoint.startsWith('/api')
       ? endpoint
@@ -184,6 +185,7 @@ class ApiClient {
       method: 'POST',
       headers: this.getHeaders(includeAuth),
       body: JSON.stringify(data),
+      signal,
     });
 
     // Handle 401 Unauthorized - token expired

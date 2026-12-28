@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { MessageCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ChatPanel } from './ChatPanel';
+import { FloatingBackButton } from '@/components/ui/FloatingBackButton';
 import { useViewStore } from '@/store/useViewStore';
 
 interface ChatSidebarProps {
@@ -10,6 +11,7 @@ interface ChatSidebarProps {
   goalId?: string;
   isMinimized: boolean;
   onToggleMinimize: () => void;
+  onBackFromGoal: () => void;
   className?: string;
 }
 
@@ -18,6 +20,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   goalId,
   isMinimized,
   onToggleMinimize,
+  onBackFromGoal,
   className
 }) => {
   const activeCategory = useViewStore((state) => state.activeCategory);
@@ -92,6 +95,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
         )}
       >
         <ChatPanel
+          key={goalId}
           mode={mode}
           goalId={goalId}
           activeCategory={activeCategory}
@@ -165,21 +169,21 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
         <MessageCircle className="w-6 h-6" />
       </motion.button>
 
+      {/* Keep goal navigation out of fullscreen chat, including its tap target. */}
+      {!mobileOpen && <FloatingBackButton isVisible={mode === 'goal'} onClick={onBackFromGoal} />}
+
       {/* Mobile Chat Panel - Fullscreen */}
       <AnimatePresence initial={false}>
         {mobileOpen && (
           <motion.div
-            initial={{ opacity: 0, y: '100%' }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: '100%' }}
-            transition={{
-              type: 'spring',
-              stiffness: 260,
-              damping: 25
-            }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
             className="2xl:hidden fixed inset-0 z-[70] flex flex-col bg-background"
           >
             <ChatPanel
+              key={goalId}
               mode={mode}
               goalId={goalId}
               activeCategory={activeCategory}

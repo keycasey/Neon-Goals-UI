@@ -1,11 +1,13 @@
+import { findGoalById } from '@/lib/goalRouteSelection';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Send, X, Sparkles, Minimize2, Maximize2, Check, XCircle, CheckCircle, Edit3, Zap, StopCircle } from 'lucide-react';
 import { MessageActions } from '@/components/chat/MessageActions';
 import { cn } from '@/lib/utils';
-import { useChatStore } from '@/store/useChatStore';
+import { isGoalStreamFor, useChatStore } from '@/store/useChatStore';
 import { useGoalsStore } from '@/store/useGoalsStore';
 import { useViewStore } from '@/store/useViewStore';
+import { isBillingEnabled } from '@/services/billingService';
 import { useBillingStore } from '@/store/useBillingStore';
 import { isMessageLimitReached, getUsagePercent } from '@/types/billing';
 import type { Message, ProposalType, GoalCategory } from '@/types/goals';
@@ -42,7 +44,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   onClose,
   className,
   isMinimized: externalIsMinimized,
-  onToggleMinimize: externalOnToggleMinimize,
+  onToggleMinimize,
   previousMode,
 }) => {
   const [input, setInput] = useState('');
@@ -54,9 +56,6 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 
   const isMinimized = externalIsMinimized || false;
 
-  const toggleMinimize = () => {
-    externalOnToggleMinimize?.();
-  };
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -172,6 +171,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     fetchOverviewChat,
     fetchCategoryChat,
     fetchGoalChat,
+    stopCreationStream,
     stopOverviewStream,
     stopCategoryStream,
     stopGoalStream,
@@ -231,7 +231,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       }
     }, 500);
   }, [mode, goalId, activeCategory, sendGoalMessage, sendOverviewMessage, sendCategoryMessage, setExtractionActive]);
-  const goal = goalId ? goals.find(g => g.id === goalId) : null;
+  const goal = goalId ? findGoalById(goals, goalId) : null;
 
   // Memoize persona to prevent infinite re-renders
   const persona = useMemo(() => {
@@ -323,7 +323,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   // Streaming state - check if any stream is active for current chat
   const isStreaming = useMemo(() => {
     if (mode === 'goal' && goalId) {
-      return chat.isLoading || Array.from(useChatStore.getState().activeStreams).some(id => id.startsWith(`goal-${goalId}`));
+      return chat.isLoading || Array.from(useChatStore.getState().activeStreams).some(id => isGoalStreamFor(id, goalId));
     }
     if (activeCategory === 'all') {
       return chat.isLoading || Array.from(useChatStore.getState().activeStreams).some(id => id.startsWith('overview'));
@@ -342,11 +342,13 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         await stopOverviewStream();
       } else if (activeCategory === 'items' || activeCategory === 'finances' || activeCategory === 'actions') {
         await stopCategoryStream(activeCategory);
+      } else if (mode === 'creation') {
+        stopCreationStream();
       }
     } catch (error) {
       console.error('Failed to stop stream:', error);
     }
-  }, [mode, goalId, activeCategory, stopGoalStream, stopOverviewStream, stopCategoryStream]);
+  }, [mode, goalId, activeCategory, stopGoalStream, stopOverviewStream, stopCategoryStream, stopCreationStream]);
 
   const { usage, openUpgrade } = useBillingStore();
   const usagePercent = getUsagePercent(usage);
@@ -359,7 +361,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 
     // Entitlement gate: block if message limit reached
     if (limitReached) {
-      openUpgrade('chat_limit_reached');
+      if (isBillingEnabled()) openUpgrade('chat_limit_reached');
       return;
     }
 
@@ -423,7 +425,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
               {persona.name}
             </h3>
             <p className="text-xs text-muted-foreground">
-              {mode === 'creation' ? 'Ready to help you set goals' : `Helping with: ${goal?.title}`}
+              {mode === 'creation' ? 'Ready to help you set goals' : goal ? `Helping with: ${goal.title}` : 'Goal chat'}
             </p>
           </motion.div>
         </div>
@@ -436,14 +438,20 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
               Cancel
             </button>
           )}
-          <button
-            onClick={toggleMinimize}
-            className="p-2 rounded-lg hover:bg-muted/50 transition-colors text-muted-foreground hover:text-foreground"
-          >
-            {isMinimized ? <Maximize2 className="w-4 h-4" /> : <Minimize2 className="w-4 h-4" />}
-          </button>
+          {onToggleMinimize && (
+            <button
+              type="button"
+              onClick={onToggleMinimize}
+              aria-label={isMinimized ? 'Expand chat' : 'Minimize chat'}
+              className="p-2 rounded-lg hover:bg-muted/50 transition-colors text-muted-foreground hover:text-foreground"
+            >
+              {isMinimized ? <Maximize2 className="w-4 h-4" /> : <Minimize2 className="w-4 h-4" />}
+            </button>
+          )}
           {onClose && (
             <button
+              type="button"
+              aria-label="Close chat"
               onClick={onClose}
               className="p-2 rounded-lg hover:bg-muted/50 transition-colors text-muted-foreground hover:text-foreground"
             >
@@ -554,9 +562,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                   ? `Message limit reached (${usage.messagesUsed}/${usage.monthlyMessageLimit})`
                   : `${usage.messagesUsed}/${usage.monthlyMessageLimit} messages used`}
               </span>
-              <button type="button" onClick={() => openUpgrade('chat_limit_reached')} className="flex items-center gap-1 font-semibold hover:opacity-80">
-                <Zap className="w-3 h-3" /> Upgrade
-              </button>
+              {isBillingEnabled() && (
+                <button type="button" onClick={() => openUpgrade('chat_limit_reached')} className="flex items-center gap-1 font-semibold hover:opacity-80">
+                  <Zap className="w-3 h-3" /> Upgrade
+                </button>
+              )}
             </div>
           )}
           <div className="flex items-center gap-2">
@@ -583,7 +593,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder={limitReached ? "Upgrade to keep chatting..." : "Ask me anything..."}
+                placeholder={limitReached ? "Message limit reached" : "Ask me anything..."}
                 className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
                 disabled={isStreaming}
               />

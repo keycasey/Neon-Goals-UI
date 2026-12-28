@@ -1,3 +1,4 @@
+import { ListLoadError } from '@/components/ui/ListLoadError';
 import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronDown, CircleDollarSign, Lightbulb, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
@@ -33,7 +34,7 @@ const priorityStyles: Record<WishlistPriority, string> = {
 };
 
 export function WishlistView() {
-  const { items, isLoading, createItem, updateItem, removeItem } = useWishlistStore();
+  const { items, isLoading, error, fetchItems, createItem, updateItem, removeItem } = useWishlistStore();
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [budget, setBudget] = useState('');
@@ -50,7 +51,7 @@ export function WishlistView() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || isLoading) return;
     setIsSubmitting(true);
     try {
       await createItem({
@@ -129,7 +130,7 @@ export function WishlistView() {
               className="h-12 bg-background/70 text-base"
               aria-label="Wishlist item"
             />
-            <Button type="submit" disabled={!title.trim() || isSubmitting} className="h-12 gap-2 px-6 shadow-[0_0_24px_hsl(var(--primary)/0.2)]">
+            <Button type="submit" disabled={!title.trim() || isSubmitting || isLoading} className="h-12 gap-2 px-6 shadow-[0_0_24px_hsl(var(--primary)/0.2)]">
               <Plus className="h-4 w-4" />
               Add
             </Button>
@@ -185,11 +186,16 @@ export function WishlistView() {
       <section>
         <div className="mb-3 flex items-center justify-between">
           <h3 className="font-heading text-lg font-semibold">Considering</h3>
-          <span className="text-sm text-muted-foreground">{activeItems.length} ideas</span>
+          {!isLoading && !error && (
+            <span className="text-sm text-muted-foreground">
+              {activeItems.length} {activeItems.length === 1 ? 'idea' : 'ideas'}
+            </span>
+          )}
         </div>
+        {error && <ListLoadError message={error} retry={fetchItems} />}
         {isLoading ? (
-          <div className="rounded-xl border border-border bg-card/60 p-8 text-center text-muted-foreground">Loading your wishlist…</div>
-        ) : activeItems.length === 0 ? (
+          <div role="status" className="rounded-xl border border-border bg-card/60 p-8 text-center text-muted-foreground">Loading your wishlist…</div>
+        ) : error && activeItems.length === 0 ? null : activeItems.length === 0 ? (
           <div className="rounded-xl border border-dashed border-primary/30 bg-card/40 p-7 text-center">
             <Sparkles className="mx-auto mb-3 h-6 w-6 text-primary" />
             <p className="font-medium text-foreground">Start with the name. Details can wait.</p>

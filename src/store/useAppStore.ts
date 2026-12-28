@@ -3,7 +3,6 @@ import { persist } from 'zustand/middleware';
 import type {
   Goal,
   ItemGoal,
-  FinanceGoal,
   ActionGoal,
   User,
   Settings,
@@ -30,6 +29,8 @@ import { browserUseService } from '@/services/browserUseService';
 import { plaidService } from '@/services/plaidService';
 import { normalizeChatMessage, normalizeChatState } from '@/lib/chatMessageNormalizer';
 import { resetUserScopedState as resetOtherUserScopedState } from './resetUserScopedState';
+import { useAuthStore } from './useAuthStore';
+import { useGoalsStore } from './useGoalsStore';
 
 // Re-export types from ./types for backward compatibility
 export type { ChatCommand, PendingCommandsState } from './types';
@@ -144,9 +145,6 @@ interface AppState {
   // Subgoal actions
   createSubgoal: (data: { type: GoalType; [key: string]: unknown }, parentGoalId: string) => Promise<void>;
   updateGoalProgress: (goalId: string, data: Record<string, unknown>) => Promise<void>;
-
-  // Finance actions
-  syncFinanceGoal: (goalId: string) => void;
 
   // Plaid actions
   fetchPlaidAccounts: () => Promise<void>;
@@ -381,6 +379,9 @@ export const useAppStore = create<AppState>()(
       },
 
       deleteGoal: async (id) => {
+        if (useAuthStore.getState().isDemoMode) {
+          return useGoalsStore.getState().deleteGoal(id);
+        }
         // Call the backend API to delete the goal
         try {
           await goalsService.delete(id);
@@ -397,6 +398,9 @@ export const useAppStore = create<AppState>()(
       },
 
       archiveGoal: async (id) => {
+        if (useAuthStore.getState().isDemoMode) {
+          return useGoalsStore.getState().archiveGoal(id);
+        }
         // Call the backend API to archive the goal
         try {
           const updated = await goalsService.archive(id);
@@ -882,27 +886,6 @@ export const useAppStore = create<AppState>()(
           throw error;
         }
       },
-
-      // Finance actions
-      syncFinanceGoal: (goalId) => set((state) => ({
-        goals: state.goals.map((goal) => {
-          if (goal.id === goalId && goal.type === 'finance') {
-            const financeGoal = goal as FinanceGoal;
-            // Simulate sync with random balance change
-            const change = (Math.random() - 0.3) * 500;
-            const newBalance = Math.max(0, financeGoal.currentBalance + change);
-
-            return {
-              ...financeGoal,
-              currentBalance: Math.round(newBalance * 100) / 100,
-              progressHistory: [...financeGoal.progressHistory.slice(-11), newBalance],
-              lastSync: new Date(),
-              updatedAt: new Date(),
-            };
-          }
-          return goal;
-        }),
-      })),
 
       // Plaid actions
       fetchPlaidAccounts: async () => {

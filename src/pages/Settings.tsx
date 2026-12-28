@@ -4,6 +4,7 @@ import { User, Palette, MessageSquare, Bell, Database, ArrowLeft, LogIn, CreditC
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useBillingStore } from '@/store/useBillingStore';
+import { isBillingEnabled } from '@/services/billingService';
 import { BillingPlanCards } from '@/components/billing/BillingPlanCards';
 import { UsageMeter } from '@/components/billing/UsageMeter';
 import { ApiAccessGate } from '@/components/billing/ApiAccessGate';
@@ -25,17 +26,37 @@ const TABS: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
   { id: 'data', label: 'Data & Privacy', icon: <Database className="w-4 h-4" /> },
 ];
 
+const themes = [
+  { id: 'miami-vice', name: 'Miami Vice', colors: 'from-cyan-400 to-pink-500' },
+  { id: 'cyberpunk', name: 'Cyberpunk', colors: 'from-purple-500 to-cyan-400' },
+  { id: 'synthwave', name: 'Synthwave', colors: 'from-pink-500 to-orange-400' },
+] as const;
+
+const demoNotices = {
+  profile: 'Demo uses a sample profile. Sign in to use your own account.',
+  chat: 'Demo chat uses local sample replies. AI model selection requires a signed-in account.',
+  notifications: 'Demo does not send reminders, price alerts, or progress notifications.',
+  billing: 'Demo has no subscription or payment details. Sign in to view plans or manage billing.',
+  developer: 'Demo cannot generate API keys or connect developer tools. API access requires an eligible signed-in plan.',
+  'connected-apps': 'Demo cannot authorize or manage connected apps. Sign in to manage your connections.',
+  data: 'Demo has no personal account to export or delete. Account data export and deletion are not available in Demo.',
+} satisfies Record<Exclude<SettingsTab, 'appearance'>, string>;
+
+type Theme = typeof themes[number]['id'];
+
 const Settings = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, settings, updateSettings, saveSettings } = useAuthStore();
-  const { subscription, usage, openCustomerPortal, isLoading: billingLoading } = useBillingStore();
+  const { user, isDemoMode, logout, settings, updateSettings, saveSettings } = useAuthStore();
+  const { subscription, usage, openCustomerPortal } = useBillingStore();
+  const { demoTheme, setDemoTheme, isLoading, error } = useAuthStore();
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
   const [settingsOptions, setSettingsOptions] = useState<SettingsOptions | null>(null);
   const [settingsOptionsLoading, setSettingsOptionsLoading] = useState(false);
 
-  const activeTab = (searchParams.get('tab') as SettingsTab) || 'profile';
+  const activeTab = TABS.find(tab => tab.id === searchParams.get('tab'))?.id ?? 'profile';
+  const activeTheme = isDemoMode ? demoTheme : settings.theme;
 
   const setTab = (tab: SettingsTab) => {
     setSearchParams({ tab });
@@ -62,6 +83,7 @@ const Settings = () => {
   }, [accountDropdownOpen]);
 
   useEffect(() => {
+    if (isDemoMode) return;
     let cancelled = false;
 
     const loadSettingsOptions = async () => {
@@ -85,17 +107,12 @@ const Settings = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  const themes = [
-    { id: 'miami-vice', name: 'Miami Vice', colors: 'from-cyan-400 to-pink-500' },
-    { id: 'cyberpunk', name: 'Cyberpunk', colors: 'from-purple-500 to-cyan-400' },
-    { id: 'synthwave', name: 'Synthwave', colors: 'from-pink-500 to-orange-400' },
-  ] as const;
+  }, [isDemoMode]);
 
   const handleBack = () => navigate(-1);
 
   const handleManageBilling = async () => {
+    if (isDemoMode) return;
     setPortalLoading(true);
     try {
       const url = await openCustomerPortal();
@@ -106,13 +123,20 @@ const Settings = () => {
     }
   };
 
+  const displayName = user?.name?.trim() || 'User';
   const currentPlan = subscription?.plan || 'free';
   const currentPlanLabel = currentPlan.charAt(0).toUpperCase() + currentPlan.slice(1);
   const availableModels = settingsOptions?.models ?? [];
 
   const persistSetting = async (newSettings: Partial<typeof settings>) => {
+    if (isDemoMode) return;
     updateSettings(newSettings);
     await saveSettings(newSettings);
+  };
+
+  const selectTheme = (theme: Theme) => {
+    if (isDemoMode) setDemoTheme(theme);
+    else void saveSettings({ theme });
   };
 
   return (
@@ -136,14 +160,15 @@ const Settings = () => {
           </Link>
         </div>
         <div className="flex items-center gap-3">
-          <button
-            className="relative p-3 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground min-w-[44px] min-h-[44px] flex items-center justify-center"
-            aria-label="Notifications"
-          >
-            <Bell className="w-5 h-5" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent animate-pulse" />
-          </button>
-          {user ? (
+          {isDemoMode ? (
+            <button
+              type="button"
+              className="rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-muted"
+              onClick={() => { logout(); navigate('/login', { replace: true }); }}
+            >
+              Exit Demo to sign in
+            </button>
+          ) : user ? (
             <button
               onClick={() => setAccountDropdownOpen(!accountDropdownOpen)}
               className={cn(
@@ -157,10 +182,10 @@ const Settings = () => {
                 <img src={user.avatar} alt={user.name} className="w-8 h-8 rounded-full object-cover ring-2 ring-primary/30" />
               ) : (
                 <div className="w-8 h-8 rounded-full bg-gradient-neon flex items-center justify-center text-sm font-bold text-primary-foreground">
-                  {user.name.charAt(0)}
+                  {displayName.charAt(0)}
                 </div>
               )}
-              <span className="hidden lg:block text-sm font-medium text-foreground">{user.name.split(' ')[0]}</span>
+              <span className="hidden lg:block text-sm font-medium text-foreground">{displayName.split(' ')[0]}</span>
             </button>
           ) : (
             <Link
@@ -175,7 +200,7 @@ const Settings = () => {
       </header>
 
       {/* Account Dropdown */}
-      {user && accountDropdownOpen && (
+      {!isDemoMode && user && accountDropdownOpen && (
         <>
           <div className="fixed inset-0 top-16 bg-black/40 backdrop-blur-sm z-[50]" onClick={() => setAccountDropdownOpen(false)} />
           <div className="fixed inset-0 lg:top-16 lg:bottom-0 lg:right-0 lg:left-auto lg:w-[400px] z-[80] bg-background lg:border-l border-border overflow-y-auto">
@@ -192,7 +217,7 @@ const Settings = () => {
                     <img src={user.avatar} alt={user.name} className="w-12 h-12 rounded-full" />
                   ) : (
                     <div className="w-12 h-12 rounded-full bg-gradient-neon flex items-center justify-center text-lg font-bold">
-                      {user.name.charAt(0)}
+                      {displayName.charAt(0)}
                     </div>
                   )}
                   <div>
@@ -214,7 +239,10 @@ const Settings = () => {
       )}
 
       {/* Main Content */}
-      <div className="fixed inset-0 lg:static lg:pt-16 lg:min-h-screen overflow-y-auto z-[80] lg:z-auto bg-background">
+      <div className={cn(
+        'fixed inset-0 lg:static lg:pt-16 lg:min-h-screen overflow-y-auto lg:z-auto bg-background',
+        isDemoMode ? 'z-50' : 'z-[80]'
+      )}>
         <div className="max-w-5xl mx-auto p-4 lg:p-8 pt-20 lg:pt-8">
           <div className="flex flex-col lg:flex-row gap-6">
             {/* Sidebar Tabs */}
@@ -234,7 +262,7 @@ const Settings = () => {
                     >
                       <span className={activeTab === tab.id ? 'text-primary' : 'text-muted-foreground'}>{tab.icon}</span>
                       {tab.label}
-                      {tab.id === 'billing' && currentPlan !== 'free' && (
+                      {!isDemoMode && isBillingEnabled() && tab.id === 'billing' && currentPlan !== 'free' && (
                         <span className="ml-auto text-xs badge-info">{currentPlanLabel}</span>
                       )}
                     </button>
@@ -253,8 +281,16 @@ const Settings = () => {
                   exit={{ opacity: 0, y: -8 }}
                   transition={{ duration: 0.18 }}
                 >
+                  {isDemoMode && activeTab !== 'appearance' && (
+                    <section className="glass-card rounded-2xl p-6 neon-border">
+                      <p className="mb-2 text-sm font-medium text-primary">Demo Mode</p>
+                      <h2 className="mb-3 font-heading text-lg font-bold">{TABS.find(tab => tab.id === activeTab)?.label}</h2>
+                      <p className="text-sm text-muted-foreground">{demoNotices[activeTab]}</p>
+                    </section>
+                  )}
+
                   {/* Profile */}
-                  {activeTab === 'profile' && (
+                  {!isDemoMode && activeTab === 'profile' && (
                     <div className="space-y-6">
                       <div className="glass-card rounded-2xl p-6 neon-border">
                         <div className="flex items-center gap-3 mb-6">
@@ -268,7 +304,7 @@ const Settings = () => {
                             <img src={user.avatar} alt={user.name} className="w-16 h-16 rounded-full object-cover ring-2 ring-primary/50" />
                           ) : (
                             <div className="w-16 h-16 rounded-full bg-gradient-neon flex items-center justify-center text-2xl font-bold text-primary-foreground ring-2 ring-primary/50">
-                              {user?.name.charAt(0)}
+                              {displayName.charAt(0)}
                             </div>
                           )}
                           <div className="flex-1">
@@ -293,22 +329,32 @@ const Settings = () => {
                         <h3 className="font-heading text-lg font-bold text-foreground">Appearance</h3>
                       </div>
                       <div>
-                        <label className="text-sm font-medium text-foreground mb-3 block">Theme</label>
+                        <p className="text-sm font-medium text-foreground mb-3">Theme</p>
+                        {!isDemoMode && error === 'Failed to save settings' && (
+                          <p role="alert">Couldn’t save your settings. Try again.</p>
+                        )}
+                        {isDemoMode && (
+                          <p className="mb-3 text-sm text-muted-foreground">
+                            Your theme preference stays in this browser.
+                          </p>
+                        )}
                         <div className="grid grid-cols-3 gap-3">
                           {themes.map((theme) => (
                             <button
                               key={theme.id}
-                              onClick={() => void persistSetting({ theme: theme.id })}
+                              disabled={!isDemoMode && isLoading}
+                              onClick={() => selectTheme(theme.id)}
+                              aria-pressed={activeTheme === theme.id}
                               className={cn(
                                 'relative p-4 rounded-xl border-2 transition-all',
                                 'bg-gradient-to-br ' + theme.colors,
-                                settings.theme === theme.id ? 'border-white scale-105 shadow-lg' : 'border-transparent opacity-60 hover:opacity-100'
+                                activeTheme === theme.id ? 'border-white scale-105 shadow-lg' : 'border-transparent opacity-60 hover:opacity-100'
                               )}
                             >
                               <div className="text-center">
                                 <p className="text-sm font-bold text-white drop-shadow-lg">{theme.name}</p>
                               </div>
-                              {settings.theme === theme.id && (
+                              {activeTheme === theme.id && (
                                 <div className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white flex items-center justify-center">
                                   <svg className="w-4 h-4 text-primary" fill="currentColor" viewBox="0 0 20 20">
                                     <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
@@ -323,7 +369,7 @@ const Settings = () => {
                   )}
 
                   {/* AI Chat */}
-                  {activeTab === 'chat' && (
+                  {!isDemoMode && activeTab === 'chat' && (
                     <div className="glass-card rounded-2xl p-6 neon-border">
                       <div className="flex items-center gap-3 mb-6">
                         <div className="p-2 rounded-lg bg-secondary/10">
@@ -363,7 +409,7 @@ const Settings = () => {
                   )}
 
                   {/* Notifications */}
-                  {activeTab === 'notifications' && (
+                  {!isDemoMode && activeTab === 'notifications' && (
                     <div className="glass-card rounded-2xl p-6 neon-border">
                       <div className="flex items-center gap-3 mb-6">
                         <div className="p-2 rounded-lg bg-accent/10">
@@ -392,7 +438,12 @@ const Settings = () => {
                   )}
 
                   {/* Billing */}
-                  {activeTab === 'billing' && (
+                  {!isDemoMode && !isBillingEnabled() && activeTab === 'billing' && (
+                    <p className="glass-card rounded-2xl p-6 text-muted-foreground">
+                      Billing is not enabled in this version of Neon Goals.
+                    </p>
+                  )}
+                  {!isDemoMode && isBillingEnabled() && activeTab === 'billing' && (
                     <div className="space-y-6">
                       {/* Current Plan Summary */}
                       <div className="glass-card rounded-2xl p-6 neon-border">
@@ -453,7 +504,7 @@ const Settings = () => {
                   )}
 
                   {/* Developer */}
-                  {activeTab === 'developer' && (
+                  {!isDemoMode && activeTab === 'developer' && (
                     <div className="space-y-6">
                       <div className="glass-card rounded-2xl p-6 neon-border">
                         <div className="flex items-center gap-3 mb-4">
@@ -470,10 +521,10 @@ const Settings = () => {
                     </div>
                   )}
 
-                  {activeTab === 'connected-apps' && <ConnectedApps />}
+                  {!isDemoMode && activeTab === 'connected-apps' && <ConnectedApps />}
 
                   {/* Data & Privacy */}
-                  {activeTab === 'data' && (
+                  {!isDemoMode && activeTab === 'data' && (
                     <div className="glass-card rounded-2xl p-6 neon-border">
                       <div className="flex items-center gap-3 mb-6">
                         <div className="p-2 rounded-lg bg-muted/30">

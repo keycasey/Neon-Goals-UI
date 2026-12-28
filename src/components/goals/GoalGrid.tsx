@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useGoalsStore } from '@/store/useGoalsStore';
 import { useViewStore } from '@/store/useViewStore';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useFinanceStore } from '@/store/useFinanceStore';
 import { ItemGoalCard } from './ItemGoalCard';
 import { StackedItemGoalCard } from './StackedItemGoalCard';
@@ -47,7 +48,10 @@ export const GoalGrid: React.FC<GoalGridProps> = ({
     fetchGoals,
   } = useGoalsStore();
   const { activeCategory, viewMode } = useViewStore();
+  const isDemo = useAuthStore(state => state.isDemoMode);
   const { syncFinanceGoal } = useFinanceStore();
+  // Finance goals do not expose a linked account ID for signed-in sync.
+  const onDemoFinanceSync = isDemo ? (id: string) => syncFinanceGoal(id, goals) : undefined;
 
   // Mark as animated after initial animation completes
   useEffect(() => {
@@ -96,17 +100,20 @@ export const GoalGrid: React.FC<GoalGridProps> = ({
     navigate(`/goals/${goalId}`);
   };
 
+  const categoryGoals = useMemo(() => goals.filter(goal => {
+    if (goal.parentGoalId) return false;
+    return activeCategory === 'all'
+      || (activeCategory === 'items' && goal.type === 'item')
+      || (activeCategory === 'finances' && goal.type === 'finance')
+      || (activeCategory === 'actions' && goal.type === 'action');
+  }), [goals, activeCategory]);
+
   const filteredGoals = useMemo(() => {
-    const filtered = goals.filter(goal => {
-      const isVisibleStatus = goal.status === 'active' || (showArchived && goal.status === 'archived');
-      if (!isVisibleStatus) return false;
-      if (goal.parentGoalId) return false;
-      if (activeCategory === 'all') return true;
-      if (activeCategory === 'items') return goal.type === 'item';
-      if (activeCategory === 'finances') return goal.type === 'finance';
-      if (activeCategory === 'actions') return goal.type === 'action';
-      return false;
-    });
+    const filtered = categoryGoals.filter(goal =>
+      goal.status === 'active'
+      || (viewMode === 'kanban' && (goal.status === 'completed' || goal.status === 'backlog'))
+      || (showArchived && goal.status === 'archived')
+    );
 
     // Sort
     return [...filtered].sort((a, b) => {
@@ -139,7 +146,7 @@ export const GoalGrid: React.FC<GoalGridProps> = ({
         }
       }
     });
-  }, [goals, activeCategory, showArchived, sortBy]);
+  }, [categoryGoals, showArchived, sortBy, viewMode]);
 
   // Group item goals by stackId
   const { stackedGoals, individualGoals } = useMemo(() => {
@@ -169,6 +176,15 @@ export const GoalGrid: React.FC<GoalGridProps> = ({
   }, [filteredGoals]);
 
   if (filteredGoals.length === 0) {
+    const firstGoal = goals.length === 0;
+    const hasBacklog = categoryGoals.some(goal => goal.status === 'backlog');
+    const hasCompleted = categoryGoals.some(goal => goal.status === 'completed');
+    const hasArchived = categoryGoals.some(goal => goal.status === 'archived');
+    const hints = [
+      hasBacklog && 'Open Kanban to see your backlog.',
+      hasCompleted && 'Switch to Kanban to see completed goals.',
+      hasArchived && 'Select “Show archived” to see archived goals.',
+    ].filter(Boolean).join(' ');
     return (
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
@@ -190,7 +206,7 @@ export const GoalGrid: React.FC<GoalGridProps> = ({
           transition={{ delay: 0.2 }}
           className="font-heading text-xl font-semibold text-foreground mb-2"
         >
-          No goals yet
+          {firstGoal ? 'No goals yet' : hints ? 'No active goals' : 'No goals in this category'}
         </motion.h3>
         <motion.p 
           initial={{ opacity: 0 }}
@@ -198,10 +214,32 @@ export const GoalGrid: React.FC<GoalGridProps> = ({
           transition={{ delay: 0.3 }}
           className="text-muted-foreground max-w-sm"
         >
-          Start a conversation with the AI assistant to create your first goal!
+          {firstGoal ? 'Start a conversation with the AI assistant to create your first goal!'
+            : hints || 'Choose All Goals to see your other goals.'}
         </motion.p>
       </motion.div>
     );
+  }
+
+  if (viewMode === 'kanban') {
+    const lanes = ['Backlog', 'Active', 'Completed', ...(showArchived ? ['Archived'] : [])];
+    return <div aria-label="Goal Kanban" role="region" className={cn('grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] items-start gap-4', className)}>
+      {lanes.map(lane => {
+        const cards = filteredGoals.filter(goal => goal.status === lane.toLowerCase());
+        return <section key={lane} aria-label={lane} className="min-w-0 space-y-3 rounded-xl border bg-muted/30 p-3">
+          <h3 className="font-heading font-semibold">{lane} · {cards.length}</h3>
+          {!cards.length && <p className="text-sm text-muted-foreground">No goals here yet.</p>}
+          {cards.map(goal => (
+            <div key={goal.id} className="min-w-0">
+              <GoalCardWrapper goal={goal} onViewDetail={handleViewDetail}
+                onDelete={deleteGoal} onArchive={archiveGoal} onSync={onDemoFinanceSync}
+                onSearch={searchAndUpdateGoal} animationIndex={-1} />
+              {(goal.status === 'active' || goal.status === 'backlog') && <GoalLaneAction goal={goal} />}
+            </div>
+          ))}
+        </section>;
+      })}
+    </div>;
   }
 
   // List View - wide horizontal cards
@@ -216,7 +254,7 @@ export const GoalGrid: React.FC<GoalGridProps> = ({
               onViewDetail={handleViewDetail}
               onDelete={deleteGoal}
               onArchive={archiveGoal}
-              onSync={(id) => syncFinanceGoal(id, goals)}
+              onSync={onDemoFinanceSync}
               animationIndex={shouldAnimate ? index : -1}
             />
           ))}
@@ -267,7 +305,7 @@ export const GoalGrid: React.FC<GoalGridProps> = ({
                 onViewDetail={handleViewDetail}
                 onDelete={deleteGoal}
                 onArchive={archiveGoal}
-                onSync={(id) => syncFinanceGoal(id, goals)}
+                onSync={onDemoFinanceSync}
                 onSearch={searchAndUpdateGoal}
                 animationIndex={shouldAnimate ? idx : -1}
               />
@@ -284,7 +322,7 @@ interface GoalCardWrapperProps {
   onViewDetail: (id: string) => void;
   onDelete: (id: string) => void;
   onArchive: (id: string) => void;
-  onSync: (id: string) => void;
+  onSync?: (id: string) => void;
   onSearch?: (id: string) => Promise<void>;
   animationIndex: number; // -1 = skip animation, >= 0 = animate with stagger
 }
@@ -352,3 +390,34 @@ const GoalCardWrapper = React.forwardRef<
 });
 
 GoalCardWrapper.displayName = 'GoalCardWrapper';
+
+function GoalLaneAction({ goal }: { goal: Goal }) {
+  const move = useGoalsStore(state => state.movePersonalGoal);
+  const [saving, setSaving] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+  const toActive = goal.status === 'backlog';
+  const label = toActive ? 'Make active' : 'Move to Backlog';
+
+  async function handleMove() {
+    if (saving) return;
+    setSaving(true);
+    setFailed(false);
+    try {
+      await move(goal.id, toActive ? 'active' : 'backlog');
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="px-1">
+      <button type="button" disabled={saving} onClick={handleMove} aria-label={`${label}: ${goal.title}`}
+        className="min-h-11 rounded-md px-2 text-sm font-medium text-primary hover:underline disabled:opacity-60">
+        {saving ? 'Saving…' : label}
+      </button>
+      {failed && <p role="alert" className="pb-2 text-sm">Could not confirm the move. Refresh to check this goal.</p>}
+    </div>
+  );
+}

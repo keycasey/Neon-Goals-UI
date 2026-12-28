@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/store/useAuthStore';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Crown, Star, ExternalLink, Check, X as XIcon, Package } from 'lucide-react';
@@ -118,6 +119,7 @@ interface PrimaryCardProps {
 }
 
 const PrimaryCard: React.FC<PrimaryCardProps> = ({ candidate }) => {
+  const isDemo = useAuthStore(state => state.isDemoMode);
   return (
     <div className="glass-card rounded-xl overflow-hidden neon-border">
       <div className="flex flex-col lg:flex-row">
@@ -178,15 +180,14 @@ const PrimaryCard: React.FC<PrimaryCardProps> = ({ candidate }) => {
               <p className="text-xs text-muted-foreground">Stock</p>
               <p className={cn(
                 "text-sm font-medium",
-                candidate.inStock ? "text-success" : "text-destructive"
+                isDemo ? "text-muted-foreground" : candidate.inStock ? "text-success" : "text-destructive"
               )}>
-                {candidate.inStock ? 'In Stock' : 'Out of Stock'}
+                {isDemo ? 'Not checked in Demo' : candidate.inStock ? 'In Stock' : 'Out of Stock'}
               </p>
             </div>
           </div>
 
-          {/* View Button */}
-          <a
+          {!isDemo && <a
             href={candidate.url}
             target="_blank"
             rel="noopener noreferrer"
@@ -194,7 +195,7 @@ const PrimaryCard: React.FC<PrimaryCardProps> = ({ candidate }) => {
           >
             <ExternalLink className="w-4 h-4" />
             View on {candidate.retailer}
-          </a>
+          </a>}
         </div>
       </div>
     </div>

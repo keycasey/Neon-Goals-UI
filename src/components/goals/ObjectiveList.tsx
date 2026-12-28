@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, Circle, Layers, ChevronRight } from 'lucide-react';
+import { calculateActionGoalProgress } from '@/lib/progressCalculator';
 import { cn } from '@/lib/utils';
 import type { Goal, ActionGoal, ActionTask } from '@/types/goals';
 
@@ -150,7 +151,7 @@ const SubgoalItem: React.FC<SubgoalItemProps> = ({ subgoal, index, onClick }) =>
   // Calculate completion percentage
   const getCompletion = () => {
     if (subgoal.type === 'action' && 'completionPercentage' in subgoal) {
-      return (subgoal as ActionGoal).completionPercentage;
+      return calculateActionGoalProgress(subgoal as ActionGoal);
     }
     return subgoal.status === 'completed' ? 100 : 0;
   };

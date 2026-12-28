@@ -1,51 +1,155 @@
-import { useState } from "react";
-import { useViewStore } from "@/store/useViewStore";
-import { cn } from "@/lib/utils";
-import { Link } from "react-router-dom";
-
-const checks = [
-  ["Verified in simulation", "Screen layout", "A sample frame fits the emulator. Physical display still unverified."],
-  ["Receipt only", "Relay test", "The test runner accepted the job. No result has arrived."],
-  ["Wake confirmed", "Delivery recheck", "A follow-up is registered. It has not run yet."],
-  ["Needs a device", "Physical button", "When the firmware is ready, press the button once to verify capture."],
-  ["Unknown", "Battery life", "No measurement yet. No worker assumed active."],
-] as const;
+import { WorkroomProjects } from '@/components/WorkroomProjects';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, PanelsTopLeft } from 'lucide-react';
+import { useViewStore } from '@/store/useViewStore';
+import { Button } from '@/components/ui/button';
+import { demoLaunchGoal } from '@/data/mockGoals';
+import { cn } from '@/lib/utils';
+import { boardFor, lanes, useDecisionFixture, workers } from '@/features/decisions/fixture';
+import { useQuery } from '@tanstack/react-query';
+import { useAuthStore } from '@/store/useAuthStore';
+import { decisionApi } from '@/features/decisions/api';
+import { decisionStateLabel, decisionTitle } from '@/features/decisions/decision-state';
+import type { Item } from '@/features/decisions/fixture';
+import type { DecisionRequest, DecisionWorkItem } from '@/features/decisions/contract';
+import WorkroomEvidence from './WorkroomEvidence';
 
 export default function Workroom() {
+  const [params] = useSearchParams();
+  const demo = useAuthStore(state => state.isDemoMode);
+  const owner = useAuthStore(state => state.user?.id);
+  if (params.get('view') === 'evidence') return <WorkroomEvidence />;
+  return demo ? <DemoBoard /> : owner ? <OwnerBoard key={owner} owner={owner} /> : null;
+}
+const statusLane: Record<DecisionWorkItem['status'], Item['lane']> = {
+  ready: 'Ready', in_progress: 'In progress', blocked: 'Waiting', completed: 'Done',
+};
+function DemoBoard() {
+  const items = useDecisionFixture(state => state.items);
+  const requests = useDecisionFixture(state => state.requests);
+  return <Board items={items} roster={workers} decisions={requests} demo />;
+}
+function OwnerBoard({ owner }: { owner: string }) {
+  const board = useQuery({ queryKey: ['workroom-board', owner], queryFn: decisionApi.board, retry: false });
+  // The board carries decision ids only; titles and states come from the
+  // owner's decisions so each card link can name the request it opens.
+  const decisions = useQuery({ queryKey: ['decisions', owner, 'list'], queryFn: decisionApi.list, retry: false });
+  return <Board
+    decisions={decisions.data}
+    decisionsPending={decisions.isPending}
+    decisionsFailed={decisions.isError}
+    items={board.data?.items.map(item => ({
+      id: item.id, title: item.title, workerId: item.assignedWorkerId ?? undefined,
+      points: item.points, lane: statusLane[item.status], decisionIds: item.decisionRequestIds,
+    })) ?? []}
+    roster={board.data?.workers.map(worker => ({
+      id: worker.workerId, name: worker.displayName, portraitUrl: worker.portraitUrl, capacity: worker.capacityPoints,
+    })) ?? []}
+    loading={board.isPending} retry={board.isError ? () => void board.refetch() : undefined} />;
+}
+type Worker = { id: string; name: string; capacity: number; portrait?: string; portraitUrl?: string | null };
+function Board({ items, roster, demo, loading, retry, decisions, decisionsPending, decisionsFailed }: {
+  items: Item[]; roster: Worker[]; demo?: boolean; loading?: boolean; retry?: () => void;
+  decisions?: DecisionRequest[]; decisionsPending?: boolean; decisionsFailed?: boolean;
+}) {
   const sidebarOpen = useViewStore(state => state.sidebarOpen);
-  const [unresolved, setUnresolved] = useState(false);
-  const remaining = checks.filter(([state]) => state !== "Verified in simulation");
-  const visible = unresolved ? remaining : checks;
-  return <main className={cn("min-h-screen overflow-y-auto bg-background pt-20 text-foreground lg:pl-12", sidebarOpen && "lg:pl-[280px]")}>
-    <div className="mx-auto max-w-3xl px-6 py-10">
-      <Link className="text-sm underline" to="/">← Today</Link>
-      <p className="mt-10 text-xs uppercase tracking-widest text-muted-foreground">Workroom · Read-only demo · Sample data</p>
-      <h1 className="mt-2 text-3xl font-semibold">Waveshare</h1>
-      <p className="mt-3">Capture a voice note on the handheld and confirm delivery in Discord.</p>
-      <section className="my-6 rounded-xl border border-amber-500/50 p-5">
-        <h2 className="font-semibold">Sample next step: verify the relay result</h2>
-        <p>Software checks can proceed without the device. No action is needed in this example.</p>
-      </section>
-      <h2 className="font-semibold">Evidence · {checks.length - remaining.length} of {checks.length} checks verified in simulation</h2>
-      <label className="my-3 flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={unresolved} onChange={event => setUnresolved(event.target.checked)} />
-        Show unresolved checks only ({remaining.length})
-      </label>
-      <ul className="divide-y">{visible.map(([state,title,note]) =>
-        <li key={title} className="py-4">
-          <div className="flex flex-wrap justify-between gap-2"><strong>{title}</strong><span className="text-sm text-muted-foreground">{state}</span></div>
-          <p className="mt-1 text-sm">{note}</p>
-        </li>)}</ul>
-      <details className="mt-6"><summary>Earlier evidence · not active work</summary>
-        <p className="py-3">The wristwatch layout was superseded by the handheld design.</p>
-      </details>
-      <details className="mt-6">
-        <summary>Report a Workroom bug</summary>
-        <div className="space-y-2 py-3 text-sm">
-          <p>Agents and users: report ordinary bugs under Issues in the public GitHub repository <code>keycasey/Neon-Goals-UI</code>. Search for duplicates first, then include the build, sanitized steps, and expected versus actual behavior.</p>
-          <p>For suspected data leaks or access-control problems, notify the project owner in the authorized project thread instead. Never include credentials, private links, or raw logs in a public report.</p>
+  const [params] = useSearchParams();
+  const [filterIds, setSelected] = useState<string[]>([]);
+  // A refresh can remove the last item assigned to a worker. Forget vanished
+  // filters so the board cannot stay empty or reapply one when they return.
+  const selected = filterIds.filter(id => roster.some(worker => worker.id === id));
+  if (!loading && !retry && selected.length !== filterIds.length) {
+    setSelected(selected);
+  }
+  const projectsEnabled = !demo && import.meta.env.VITE_WORKROOM_PROJECTS_ENABLED === "true";
+  const focus = params.get('item');
+  const { visible, used, total, percent } = boardFor(items, selected, roster);
+  const target = useRef<HTMLElement>(null);
+  const { key } = useLocation();
+  const focusedLane = visible.find(item => item.id === focus)?.lane;
+  useEffect(() => {
+    if (!focusedLane || loading || retry) return;
+    target.current?.focus({ preventScroll: true });
+    target.current?.scrollIntoView({ block: 'center' });
+  // Retry is a callback recreated on error renders; only availability matters.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, focus, focusedLane, loading, !!retry]);
+  return <main className={cn('min-h-screen bg-background pt-20 text-foreground lg:pl-12', sidebarOpen && 'lg:pl-[280px]')}>
+    <div className="mx-auto max-w-screen-2xl px-4 py-8 sm:px-6">
+      <Link to="/?today" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft size={16} /> Today</Link>
+      <header className="mb-6 mt-5 rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/15 via-card to-accent/10 p-5 sm:p-7">
+        <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-widest text-primary"><PanelsTopLeft size={16} /> {demo ? "Workroom · Sample data" : "Workroom"}</p>
+        <h1 className="mt-2 font-heading text-3xl font-bold">{demo ? demoLaunchGoal.title : "Work items"}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Team execution, separate from your personal decisions and tasks.</p>
+      </header>
+      {loading ? <p role="status">Loading Workroom…</p>
+        : retry ? <p role="alert">Could not load Workroom. <Button size="sm" variant="outline" onClick={retry}>Retry</Button></p>
+        : projectsEnabled && !items.length && !roster.length && !focus
+          ? <p className="text-sm text-muted-foreground" role="status">No goal-linked work items yet.</p>
+          : <>
+      {!items.length && <p className="mb-4" role="status">No work items yet.</p>}
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-4 rounded-xl border bg-card p-4">
+        <div role="group" aria-label="Filter by worker" className="flex min-w-0 max-w-full flex-wrap gap-2">
+          <Button size="sm" variant={!selected.length ? 'secondary' : 'outline'} aria-pressed={!selected.length} onClick={() => setSelected([])}>All workers</Button>
+          {roster.map(worker => <Button key={worker.id} size="sm" className="h-auto min-h-9 min-w-0 max-w-full whitespace-normal py-2" variant={selected.includes(worker.id) ? 'secondary' : 'outline'}
+            aria-pressed={selected.includes(worker.id)} onClick={() => setSelected(current => current.includes(worker.id)
+              ? current.filter(id => id !== worker.id) : [...current, worker.id])}>
+            <span aria-hidden className="shrink-0 text-primary">{worker.portraitUrl ? <img alt="" src={worker.portraitUrl} className="h-5 w-5 rounded-full" /> : worker.portrait ?? worker.name.slice(0, 1)}</span><span className="min-w-0 text-left [overflow-wrap:anywhere]">{worker.name}</span>
+          </Button>)}
         </div>
-      </details>
+        <div className="min-w-40" aria-live="polite">
+          {total > 0 ? (
+            <>
+              <p className="text-sm font-semibold">{used} / {total} pts · {percent}%</p>
+              <p className="text-xs text-muted-foreground">Assigned unfinished capacity</p>
+              <progress className="mt-1 h-2 w-full accent-primary" aria-label="Assigned unfinished capacity" max={100} value={Math.min(100, percent)} />
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">No workers on this board yet.</p>
+          )}
+        </div>
+      </div>
+      {focus && !visible.some(item => item.id === focus) && <p role="status" className="mb-3 text-sm text-muted-foreground">
+        {items.some(item => item.id === focus) ? 'The linked item is hidden by your worker filter.' : 'This linked work item is unavailable.'}
+      </p>}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Work item Kanban">
+        {lanes.map(lane => {
+          const group = visible.filter(item => item.lane === lane);
+          return <section key={lane} aria-label={lane} className="min-w-0 rounded-xl border bg-muted/30 p-3">
+            <h2 className="mb-3 flex items-center justify-between text-sm font-semibold">{lane}
+              <span className="rounded-full bg-muted px-2 text-xs text-muted-foreground">{group.length}</span></h2>
+            <div className="space-y-2">
+              {!group.length && <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">No items</p>}
+              {group.map(item => {
+                const worker = roster.find(worker => worker.id === item.workerId);
+                return <article key={item.id} ref={focus === item.id ? target : undefined} tabIndex={focus === item.id ? -1 : undefined} aria-label={item.title} className={cn('scroll-mt-24 [overflow-wrap:anywhere] rounded-lg border bg-card p-3', focus === item.id && 'border-primary ring-1 ring-primary')}>
+                  {focus === item.id && <p className="mb-1 text-xs font-medium text-primary">Linked work item</p>}
+                  <h3 className="text-sm font-medium">{item.title}</h3>
+                  <p className="mt-1 text-xs text-muted-foreground"><span aria-hidden>{worker?.portrait} </span>{worker?.name ?? 'Unassigned'} · {item.points} pts</p>
+                  {item.note && <p className="mt-2 text-xs text-muted-foreground">{item.note}</p>}
+                  {(item.decisionIds ?? (item.waitsFor ? [item.waitsFor] : [])).map(id => {
+                    const request = decisions?.find(candidate => candidate.id === id);
+                    const title = request ? decisionTitle(request) : 'Linked decision';
+                    const state = request ? decisionStateLabel(request)
+                      : decisionsPending ? 'Loading decision state' : decisionsFailed ? 'Decision state unavailable' : 'Linked decision';
+                    const obsolete = request?.status === 'superseded';
+                    return <Link key={id} className="mt-2 block text-xs underline"
+                      aria-label={`${title} · ${state}`}
+                      to={`/?decision=${encodeURIComponent(id)}`}>
+                      <span className={cn('font-medium', obsolete ? 'text-muted-foreground' : 'text-primary')}>{title}</span>
+                      <span className="text-muted-foreground"> · {state}</span>
+                    </Link>;
+                  })}
+                </article>;
+              })}
+            </div>
+          </section>;
+        })}
+      </div>
+      </>}
+      {projectsEnabled && <WorkroomProjects />}
+      {demo && <Link to="/workroom?view=evidence" className="mt-6 inline-block text-sm text-muted-foreground underline">Waveshare evidence sample</Link>}
     </div>
   </main>;
 }

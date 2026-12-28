@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronRight, LayoutGrid, List } from 'lucide-react';
+import { calculateActionGoalProgress } from '@/lib/progressCalculator';
+import { FinanceInstitutionIcon, FinanceInstitutionName } from '../FinanceInstitution';
 import { cn } from '@/lib/utils';
 import { useViewStore } from '@/store/useViewStore';
 import { containerVariants, itemVariants } from './animations';
@@ -59,11 +61,10 @@ const ItemPreview = ({ item }: { item: ItemGoal }) => (
 
 const FinancePreview = ({ finance }: { finance: FinanceGoal }) => (
   <div className="flex items-center gap-4">
-    <div className="w-12 h-12 rounded-lg bg-gradient-sunset flex items-center justify-center text-2xl flex-shrink-0">
-      {finance.institutionIcon}
-    </div>
+    <FinanceInstitutionIcon value={finance.institutionIcon} className="size-12 rounded-lg text-2xl" />
     <div className="flex-1 min-w-0">
       <h3 className="font-medium text-foreground truncate">{finance.title}</h3>
+      <FinanceInstitutionName goal={finance} className="text-xs" />
       <p className="text-sm text-muted-foreground">${finance.currentBalance?.toLocaleString()} / ${finance.targetBalance?.toLocaleString()}</p>
     </div>
     <ChevronRight className="w-5 h-5 text-muted-foreground flex-shrink-0" />
@@ -73,7 +74,7 @@ const FinancePreview = ({ finance }: { finance: FinanceGoal }) => (
 const ActionPreview = ({ action }: { action: ActionGoal }) => (
   <div className="flex items-center gap-4">
     <div className="w-12 h-12 rounded-full border-4 border-primary/30 flex items-center justify-center flex-shrink-0">
-      <span className="text-sm font-bold text-primary">{Math.round(action.completionPercentage)}%</span>
+      <span className="text-sm font-bold text-primary">{calculateActionGoalProgress(action)}%</span>
     </div>
     <div className="flex-1 min-w-0">
       <h3 className="font-medium text-foreground truncate">{action.title}</h3>

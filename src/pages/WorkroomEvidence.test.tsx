@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it } from "vitest";
-import Workroom from "./Workroom";
+import Workroom from "./WorkroomEvidence";
 
 it("separates simulated evidence from receipts, wakes, unknowns and hardware gates", () => {
   render(<MemoryRouter><Workroom /></MemoryRouter>);

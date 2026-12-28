@@ -1,40 +1,9 @@
 import { create } from 'zustand';
 import type { Goal, ActionGoal, GoalType, ItemGoal } from '@/types/goals';
+import { ApiClientError } from '@/services/apiClient';
 import { goalsService } from '@/services/goalsService';
 import { useAuthStore } from './useAuthStore';
-import { mockGoals } from '@/data/mockGoals';
-
-const getDemoGoals = (): Goal[] => {
-  const today = new Date();
-  today.setHours(12, 0, 0, 0);
-  const yesterday = new Date(today);
-  yesterday.setDate(yesterday.getDate() - 1);
-
-  let scheduledActionIndex = 0;
-  const hydrate = (goal: Goal): Goal => {
-    const subgoals = goal.subgoals?.map(hydrate);
-    if (goal.type !== 'action') return { ...goal, subgoals };
-
-    const actionGoal = goal as ActionGoal;
-    const scheduleDate = scheduledActionIndex === 0 ? today : scheduledActionIndex === 1 ? yesterday : null;
-    scheduledActionIndex += 1;
-    let scheduled = false;
-    return {
-      ...actionGoal,
-      deadline: new Date(today.getTime() + (14 + scheduledActionIndex * 7) * 86_400_000).toISOString(),
-      tasks: actionGoal.tasks.map((task) => {
-        if (!scheduled && !task.completed && scheduleDate) {
-          scheduled = true;
-          return { ...task, scheduledFor: scheduleDate.toISOString() };
-        }
-        return { ...task };
-      }),
-      subgoals,
-    };
-  };
-
-  return mockGoals.map(hydrate);
-};
+import { getDemoGoals } from '@/data/demoGoals';
 
 const isPersistedDemoMode = () => {
   try {
@@ -83,6 +52,19 @@ const getInitialState = () => {
   };
 };
 
+function updateDemoGoal(goals: Goal[], id: string, updates: Partial<Goal>): Goal[] {
+  return goals.map(goal => {
+    if (goal.id === id) return { ...goal, ...updates, updatedAt: new Date() };
+    return goal.subgoals?.length ? { ...goal, subgoals: updateDemoGoal(goal.subgoals, id, updates) } : goal;
+  });
+}
+
+function deleteDemoGoal(goals: Goal[], id: string): Goal[] {
+  return goals.filter(goal => goal.id !== id).map(goal =>
+    goal.subgoals?.length ? { ...goal, subgoals: deleteDemoGoal(goal.subgoals, id) } : goal
+  );
+}
+
 interface GoalsState {
   goals: Goal[];
   goalsVersion: number;
@@ -96,6 +78,7 @@ interface GoalsState {
   updateGoal: (id: string, updates: Partial<Goal>) => Promise<void>;
   deleteGoal: (id: string) => void;
   archiveGoal: (id: string) => void;
+  movePersonalGoal: (id: string, status: 'active' | 'backlog') => Promise<void>;
 
   // Subgoal actions
   createSubgoal: (data: { type: GoalType; [key: string]: unknown }, parentGoalId: string) => Promise<void>;
@@ -140,7 +123,8 @@ export const useGoalsStore = create<GoalsState>()((set, get) => ({
       set({ goals, isLoading: false, goalsVersion: get().goalsVersion + 1 });
     } catch (error: unknown) {
       console.error('Failed to fetch goals:', error);
-      set({ error: 'Failed to fetch goals', isLoading: false });
+      const limited = error instanceof ApiClientError && error.status === 429;
+      set({ error: limited ? 'rate-limited' : 'Failed to fetch goals', isLoading: false });
     }
   },
 
@@ -149,6 +133,10 @@ export const useGoalsStore = create<GoalsState>()((set, get) => ({
   })),
 
   updateGoal: async (id, updates) => {
+    if (useAuthStore.getState().isDemoMode) {
+      set(state => ({ goals: updateDemoGoal(state.goals, id, updates) }));
+      return;
+    }
     // Update local state immediately for optimistic UI
     set((state) => ({
       goals: state.goals.map((goal) =>
@@ -179,6 +167,10 @@ export const useGoalsStore = create<GoalsState>()((set, get) => ({
   },
 
   deleteGoal: async (id) => {
+    if (useAuthStore.getState().isDemoMode) {
+      set(state => ({ goals: deleteDemoGoal(state.goals, id) }));
+      return;
+    }
     // Call the backend API to delete the goal
     try {
       await goalsService.delete(id);
@@ -193,7 +185,33 @@ export const useGoalsStore = create<GoalsState>()((set, get) => ({
     }));
   },
 
+  movePersonalGoal: async (id, status) => {
+    const goal = get().goals.find(item => item.id === id);
+    if (!goal || goal.parentGoalId || (goal.status !== 'active' && goal.status !== 'backlog')) {
+      throw new Error('This goal cannot be moved.');
+    }
+    if (goal.status === status) return;
+    const { user, isDemoMode } = useAuthStore.getState();
+    if (!isDemoMode && !user) throw new Error('Sign in to change goals.');
+    const saved = isDemoMode
+      ? { id, status, updatedAt: new Date() }
+      : await goalsService.update(id, { status });
+    const current = useAuthStore.getState();
+    if (saved.id !== id || saved.status !== status || user?.id !== current.user?.id || isDemoMode !== current.isDemoMode) {
+      throw new Error('The change was not confirmed.');
+    }
+    // Keep tasks and nested goals intact; this operation only changes status.
+    set(state => ({
+      goals: state.goals.map(item => item.id === id && item.status === goal.status
+        ? { ...item, status, updatedAt: new Date(saved.updatedAt) } : item),
+    }));
+  },
+
   archiveGoal: async (id) => {
+    if (useAuthStore.getState().isDemoMode) {
+      set(state => ({ goals: updateDemoGoal(state.goals, id, { status: 'archived' }) }));
+      return;
+    }
     // Call the backend API to archive the goal
     try {
       await goalsService.archive(id);
@@ -318,6 +336,7 @@ export const useGoalsStore = create<GoalsState>()((set, get) => ({
   },
 
   searchAndUpdateGoal: async (goalId, _query) => {
+    if (useAuthStore.getState().isDemoMode) return;
     try {
       set((state) => ({
         goals: state.goals.map((goal) =>

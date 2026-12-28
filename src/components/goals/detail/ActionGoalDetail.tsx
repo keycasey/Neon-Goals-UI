@@ -6,7 +6,7 @@ import { useGoalsStore } from '@/store/useGoalsStore';
 import { useViewStore } from '@/store/useViewStore';
 import { ObjectiveList } from '../ObjectiveList';
 import { CompletionBurst } from '../CompletionBurst';
-import { getProgressBreakdown, isFullyComplete } from '@/lib/progressCalculator';
+import { getProgressBreakdown } from '@/lib/progressCalculator';
 import { itemVariants } from './animations';
 import type { ActionGoal } from '@/types/goals';
 
@@ -21,7 +21,7 @@ export const ActionGoalDetail: React.FC<ActionGoalDetailProps> = ({ goal }) => {
 
   // Calculate progress using Modular Assembly logic
   const progressBreakdown = getProgressBreakdown(goal);
-  const isComplete = isFullyComplete(goal);
+  const isComplete = progressBreakdown.isFullyComplete;
   const subgoals = goal.subgoals || [];
 
   const handleAddTask = (e: React.FormEvent) => {
@@ -144,7 +144,9 @@ export const ActionGoalDetail: React.FC<ActionGoalDetailProps> = ({ goal }) => {
                 <p className="text-xs text-muted-foreground mt-2">
                   {isComplete
                     ? "✨ All modules powered up!"
-                    : `${progressBreakdown.localTasksTotal + progressBreakdown.subgoalsTotal - progressBreakdown.localTasksCompleted - progressBreakdown.subgoalsCompleted} objectives remaining`
+                    : progressBreakdown.localTasksTotal + progressBreakdown.subgoalsTotal === 0
+                      ? "No checklist objectives yet"
+                      : `${progressBreakdown.localTasksTotal + progressBreakdown.subgoalsTotal - progressBreakdown.localTasksCompleted - progressBreakdown.subgoalsCompleted} objectives remaining`
                   }
                 </p>
               </div>
@@ -155,7 +157,7 @@ export const ActionGoalDetail: React.FC<ActionGoalDetailProps> = ({ goal }) => {
 
       {/* Unified Objective List */}
       <motion.div variants={itemVariants} className="glass-card p-6">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-4">
           <h3 className="font-heading font-semibold text-lg text-foreground flex items-center gap-2">
             <span className="w-6 h-6 rounded-lg bg-gradient-to-r from-[var(--neon-cyan)] to-[var(--neon-magenta)] flex items-center justify-center">
               <Layers className="w-3.5 h-3.5 text-background" />
@@ -169,14 +171,14 @@ export const ActionGoalDetail: React.FC<ActionGoalDetailProps> = ({ goal }) => {
 
         {/* Add Task Form */}
         <form onSubmit={handleAddTask} className="flex gap-2 mb-4">
-          <div className="flex-1 flex items-center gap-2 px-4 py-3 rounded-xl bg-muted/30 border border-border/50 focus-within:border-primary/50 transition-all">
+          <div className="min-w-0 flex-1 flex items-center gap-2 px-4 py-3 rounded-xl bg-muted/30 border border-border/50 focus-within:border-primary/50 transition-all">
             <Plus className="w-4 h-4 text-muted-foreground" />
             <input
               type="text"
               value={newTask}
               onChange={(e) => setNewTask(e.target.value)}
               placeholder="Add a new task..."
-              className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
+              className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
             />
           </div>
           <button

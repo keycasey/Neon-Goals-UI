@@ -29,15 +29,15 @@ export const aiOverviewChatService = {
   /**
    * Send message to overview chat agent
    */
-  async chat(request: OverviewChatRequest): Promise<OverviewChatResponse> {
-    return apiClient.post<OverviewChatResponse>('/ai/overview/chat', request);
+  async chat(request: OverviewChatRequest, signal?: AbortSignal): Promise<OverviewChatResponse> {
+    return apiClient.post<OverviewChatResponse>('/ai/overview/chat', request, true, signal);
   },
 
   /**
    * Stream overview chat for real-time responses
    */
-  async *chatStream(request: OverviewChatRequest): AsyncGenerator<OverviewStreamChunk, void, unknown> {
-    const stream = await apiClient.postStream('/ai/overview/chat/stream', request);
+  async *chatStream(request: OverviewChatRequest, signal?: AbortSignal): AsyncGenerator<OverviewStreamChunk, void, unknown> {
+    const stream = await apiClient.postStream('/ai/overview/chat/stream', request, true, signal);
 
     const reader = stream.getReader();
     const decoder = new TextDecoder();

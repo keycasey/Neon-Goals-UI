@@ -1,5 +1,6 @@
+import { ProfileAvatar } from '@/components/auth/ProfileAvatar';
 import React from 'react';
-import { Menu, LayoutGrid, List, Bell, Search, LogIn } from 'lucide-react';
+import { Menu, LayoutGrid, List, Search, LogIn } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useViewStore } from '@/store/useViewStore';
@@ -98,15 +99,6 @@ export const Header: React.FC<HeaderProps> = ({ className, accountDropdownOpen, 
 
       {/* Right Section */}
       <div className="flex items-center gap-3">
-        {/* Notifications */}
-        <button 
-          className="relative p-3 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground min-w-[44px] min-h-[44px] flex items-center justify-center"
-          aria-label="Notifications"
-        >
-          <Bell className="w-5 h-5" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent animate-pulse" />
-        </button>
-
         {/* User Avatar or Login Button */}
         {user ? (
           <button
@@ -118,17 +110,7 @@ export const Header: React.FC<HeaderProps> = ({ className, accountDropdownOpen, 
             )}
             aria-label="Account menu"
           >
-            {user.avatar ? (
-              <img
-                src={user.avatar}
-                alt={user.name}
-                className="w-8 h-8 rounded-full object-cover ring-2 ring-primary/30"
-              />
-            ) : (
-              <div className="w-8 h-8 rounded-full bg-gradient-neon flex items-center justify-center text-sm font-bold text-primary-foreground">
-                {user.name.charAt(0)}
-              </div>
-            )}
+            <ProfileAvatar user={user} className="h-8 w-8 text-sm ring-2 ring-primary/30" />
             <span className="hidden lg:block text-sm font-medium text-foreground">
               {user.name.split(' ')[0]}
             </span>
