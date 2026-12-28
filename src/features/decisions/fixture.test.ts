@@ -5,6 +5,17 @@ import { boardFor, createDecisionFixture } from './fixture';
 const input = { version: 1, optionId: 'landing-only', idempotencyKey: 'launch-answer-1' };
 
 describe('decision fixture adapter', () => {
+  it('resets decisions, notices and submission history for a new demo session', () => {
+    const fixture = createDecisionFixture();
+    const { answer, reset } = fixture.getState();
+    expect(answer('launch-scope', input).status).toBe(200);
+    reset();
+    expect(fixture.getState().requests[0].status).toBe('pending');
+    expect(fixture.getState().notices).toEqual([]);
+    expect(answer('launch-scope', { ...input, optionId: 'signup' }).status).toBe(200);
+    expect(fixture.getState().requests[0].answer?.optionId).toBe('signup');
+  });
+
   it('replays the same submission without repeating side effects or completing work', () => {
     const fixture = createDecisionFixture();
     const { answer, items } = fixture.getState();

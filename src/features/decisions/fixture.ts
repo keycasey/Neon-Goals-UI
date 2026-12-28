@@ -8,7 +8,7 @@ export const workers = [
 ];
 export const lanes = ['Ready', 'In progress', 'Waiting', 'Done'] as const;
 type Lane = typeof lanes[number];
-export type Item = { id: string; title: string; workerId?: string; points: number; lane: Lane; waitsFor?: string; decisionIds?: string[]; note?: string };
+export type Item = { id: string; title: string; workerId?: string; points: number; lane: Lane; waitsFor?: string; decisionIds?: string[]; note?: string; project?: { id: string; estimated?: boolean; pickupAcknowledged?: boolean; epicId?: string; title: string; issueNumber: number | null } };
 
 const launchDecision = 'launch-scope';
 const templateDecision = 'launch-scope-draft';
@@ -51,8 +51,10 @@ type AnswerResult =
   | { status: 200; request: DecisionRequest }
   | { status: 400 | 404 | 409 };
 type FixtureState = {
+  reset: () => void;
   requests: DecisionRequest[];
   items: Item[];
+  edit: (id: string, patch: Partial<Pick<Item, "lane" | "workerId">>) => void;
   notices: { requestId: string; workerId: string }[];
   answer: (id: string, input: SubmitDecisionAnswer) => AnswerResult;
 };
@@ -65,6 +67,20 @@ export const createDecisionFixture = () => {
     requests: initialRequests,
     items: initialItems,
     notices: [],
+    reset() {
+      submissions.clear();
+      set({ items: initialItems, requests: initialRequests, notices: [] });
+    },
+    edit(id, patch) {
+      const {items,requests}=get();
+      const item=items.find(i=>i.id===id);
+      if(!item || (item.waitsFor && patch.lane)) return;
+      const updated={...item,...patch};
+      set({
+        items:items.map(i=>i.id===id?updated:i),
+        requests:requests.map(r=>({...r,affectedWork:r.affectedWork.map(w=>w.id===id?{...w,status:workStatus[updated.lane]}:w)})),
+      });
+    },
     answer(id, input) {
       const state = get();
       const request = state.requests.find(request => request.id === id);

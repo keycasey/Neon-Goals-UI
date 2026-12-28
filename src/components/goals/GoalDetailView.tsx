@@ -1,3 +1,4 @@
+import { ObjectFrame } from "@/components/layout/ObjectFrame";
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useViewStore } from '@/store/useViewStore';
@@ -119,15 +120,7 @@ export const GoalDetailView: React.FC<GoalDetailViewProps> = ({ goal, onClose })
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{
-        opacity: 0,
-        transition: { duration: 0.4, delay: 0.2 },
-      }}
-      className="fixed inset-x-0 bottom-0 top-16 z-40 flex flex-col bg-background/95 backdrop-blur-md overflow-hidden"
-    >
+    <ObjectFrame>
       {/* Breadcrumb Navigation */}
       <div
         className="relative z-30 shrink-0"
@@ -175,6 +168,6 @@ export const GoalDetailView: React.FC<GoalDetailViewProps> = ({ goal, onClose })
 
       {/* Keep scrolling content above the fixed 56px Back and Chat buttons, inset 24px. */}
       <div aria-hidden="true" className="h-24 shrink-0 border-t border-border/30 bg-background lg:hidden" />
-    </motion.div>
+    </ObjectFrame>
   );
 };

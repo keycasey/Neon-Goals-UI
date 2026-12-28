@@ -1,3 +1,4 @@
+import { resetDemoWorkroom } from '@/features/decisions/demo-workroom';
 import { clearDecisionDrafts } from '@/features/decisions/drafts';
 import { useChatStore } from './useChatStore';
 import { useFinanceStore } from './useFinanceStore';
@@ -8,6 +9,7 @@ import { useTodoStore } from './useTodoStore';
 
 export function resetUserScopedState() {
   clearDecisionDrafts();
+  resetDemoWorkroom();
   useGoalsStore.getState().resetStore();
   useFinanceStore.getState().resetStore();
   useChatStore.getState().resetStore();
