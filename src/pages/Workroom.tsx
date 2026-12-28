@@ -1,3 +1,7 @@
+import type { ProjectBoardEpic } from '@/features/decisions/workroom-contract';
+import { WorkItemDetail, TaskRows } from '@/features/decisions/WorkroomViews';
+import { WorkroomContext } from '@/features/decisions/workroom-data';
+import { useDemoWorkroom } from '@/features/decisions/demo-workroom';
 import { WorkroomProjects } from '@/components/WorkroomProjects';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -6,7 +10,7 @@ import { useViewStore } from '@/store/useViewStore';
 import { Button } from '@/components/ui/button';
 import { demoLaunchGoal } from '@/data/mockGoals';
 import { cn } from '@/lib/utils';
-import { boardFor, lanes, useDecisionFixture, workers } from '@/features/decisions/fixture';
+import { boardFor, lanes } from '@/features/decisions/fixture';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/useAuthStore';
 import { decisionApi } from '@/features/decisions/api';
@@ -26,9 +30,10 @@ const statusLane: Record<DecisionWorkItem['status'], Item['lane']> = {
   ready: 'Ready', in_progress: 'In progress', blocked: 'Waiting', completed: 'Done',
 };
 function DemoBoard() {
-  const items = useDecisionFixture(state => state.items);
-  const requests = useDecisionFixture(state => state.requests);
-  return <Board items={items} roster={workers} decisions={requests} demo />;
+  const data = useDemoWorkroom();
+  return <WorkroomContext.Provider value={data}>
+    <Board items={data.items} roster={data.workers} decisions={data.requests} demo />
+  </WorkroomContext.Provider>;
 }
 function OwnerBoard({ owner }: { owner: string }) {
   const board = useQuery({ queryKey: ['workroom-board', owner], queryFn: decisionApi.board, retry: false });
@@ -36,12 +41,15 @@ function OwnerBoard({ owner }: { owner: string }) {
   // owner's decisions so each card link can name the request it opens.
   const decisions = useQuery({ queryKey: ['decisions', owner, 'list'], queryFn: decisionApi.list, retry: false });
   return <Board
+    linkedEpics={board.data?.linkedEpics}
     decisions={decisions.data}
     decisionsPending={decisions.isPending}
     decisionsFailed={decisions.isError}
     items={board.data?.items.map(item => ({
       id: item.id, title: item.title, workerId: item.assignedWorkerId ?? undefined,
-      points: item.points, lane: statusLane[item.status], decisionIds: item.decisionRequestIds,
+      points: item.points ?? 0,
+      ...('projectId' in item ? {project: { id: item.projectId, epicId: item.epicId, pickupAcknowledged: item.pickupAcknowledged, estimated: item.points != null, title: item.projectTitle, issueNumber: item.issueNumber }, note: item.acceptance} : {}),
+      lane: statusLane[item.status], decisionIds: item.decisionRequestIds,
     })) ?? []}
     roster={board.data?.workers.map(worker => ({
       id: worker.workerId, name: worker.displayName, portraitUrl: worker.portraitUrl, capacity: worker.capacityPoints,
@@ -49,12 +57,16 @@ function OwnerBoard({ owner }: { owner: string }) {
     loading={board.isPending} retry={board.isError ? () => void board.refetch() : undefined} />;
 }
 type Worker = { id: string; name: string; capacity: number; portrait?: string; portraitUrl?: string | null };
-function Board({ items, roster, demo, loading, retry, decisions, decisionsPending, decisionsFailed }: {
+function Board({ items, roster, linkedEpics, demo, loading, retry, decisions, decisionsPending, decisionsFailed }: {
+  linkedEpics?: ProjectBoardEpic[];
   items: Item[]; roster: Worker[]; demo?: boolean; loading?: boolean; retry?: () => void;
   decisions?: DecisionRequest[]; decisionsPending?: boolean; decisionsFailed?: boolean;
 }) {
   const sidebarOpen = useViewStore(state => state.sidebarOpen);
   const [params] = useSearchParams();
+  const [detailId, setDetailId] = useState<string>();
+  const detail = demo && detailId && {id: detailId};
+  const [taskView, setTaskView] = useState(false);
   const [filterIds, setSelected] = useState<string[]>([]);
   // A refresh can remove the last item assigned to a worker. Forget vanished
   // filters so the board cannot stay empty or reapply one when they return.
@@ -75,6 +87,20 @@ function Board({ items, roster, demo, loading, retry, decisions, decisionsPendin
   // Retry is a callback recreated on error renders; only availability matters.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, focus, focusedLane, loading, !!retry]);
+  if (!demo && detailId && !loading && !retry && items.some(i => i.id === detailId && i.project)) {
+    const projectItems = items.filter(i => i.project);
+    const epics = (linkedEpics ?? []).map(e => ({
+      ...e, title: e.key + ' · ' + e.title,
+      itemIds: new Set(projectItems.filter(i => i.project?.id === e.projectId && i.project.epicId === e.id).map(i => i.id)),
+    })).filter(e => e.itemIds.size > 0);
+    return <WorkroomContext.Provider value={{
+      sample: false, items: projectItems, epics, workers: roster, tasks: [], messages: {}, requests: [],
+      acceptance: Object.fromEntries(projectItems.map(i => [i.id, i.note ?? 'Not provided'])),
+    }}>
+      <WorkItemDetail item={{ id: detailId }} onClose={() => setDetailId(undefined)} />
+    </WorkroomContext.Provider>;
+  }
+  if (detail) return <WorkItemDetail item={detail} onClose={()=>setDetailId(undefined)}/>;
   return <main className={cn('min-h-screen bg-background pt-20 text-foreground lg:pl-12', sidebarOpen && 'lg:pl-[280px]')}>
     <div className="mx-auto max-w-screen-2xl px-4 py-8 sm:px-6">
       <Link to="/?today" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft size={16} /> Today</Link>
@@ -106,14 +132,24 @@ function Board({ items, roster, demo, loading, retry, decisions, decisionsPendin
               <progress className="mt-1 h-2 w-full accent-primary" aria-label="Assigned unfinished capacity" max={100} value={Math.min(100, percent)} />
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">No workers on this board yet.</p>
+            <p className="text-sm text-muted-foreground">{roster.length ? 'Capacity not configured' : 'No workers on this board yet.'}</p>
           )}
         </div>
       </div>
+      {visible.some(item=>item.project && !item.project.estimated) && <p className="mb-3 text-sm text-muted-foreground">Unestimated project work is excluded from the displayed total.</p>}
       {focus && !visible.some(item => item.id === focus) && <p role="status" className="mb-3 text-sm text-muted-foreground">
         {items.some(item => item.id === focus) ? 'The linked item is hidden by your worker filter.' : 'This linked work item is unavailable.'}
       </p>}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Work item Kanban">
+      {demo && <>
+        <div role="group" aria-label="Board view" className="mb-3 flex items-center gap-2">
+          <Button size="sm" variant={!taskView?'secondary':'outline'} aria-pressed={!taskView} onClick={()=>setTaskView(false)}>Work items</Button>
+          <Button size="sm" variant={taskView?'secondary':'outline'} aria-pressed={taskView} onClick={()=>setTaskView(true)}>Tasks</Button>
+          <span className="text-xs text-muted-foreground">Changes reset on reload</span>
+        </div>
+        <TaskRows active={taskView} items={visible} open={setDetailId}/>
+
+      </>}
+      {!taskView && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Work item Kanban">
         {lanes.map(lane => {
           const group = visible.filter(item => item.lane === lane);
           return <section key={lane} aria-label={lane} className="min-w-0 rounded-xl border bg-muted/30 p-3">
@@ -123,10 +159,14 @@ function Board({ items, roster, demo, loading, retry, decisions, decisionsPendin
               {!group.length && <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">No items</p>}
               {group.map(item => {
                 const worker = roster.find(worker => worker.id === item.workerId);
-                return <article key={item.id} ref={focus === item.id ? target : undefined} tabIndex={focus === item.id ? -1 : undefined} aria-label={item.title} className={cn('scroll-mt-24 [overflow-wrap:anywhere] rounded-lg border bg-card p-3', focus === item.id && 'border-primary ring-1 ring-primary')}>
+                return <article key={item.id} data-work-item-id={item.id} ref={focus === item.id ? target : undefined} tabIndex={focus === item.id ? -1 : undefined} aria-label={item.title} className={cn('relative scroll-mt-24 [overflow-wrap:anywhere] rounded-lg border bg-card p-3', focus === item.id && 'border-primary ring-1 ring-primary')}>
                   {focus === item.id && <p className="mb-1 text-xs font-medium text-primary">Linked work item</p>}
-                  <h3 className="text-sm font-medium">{item.title}</h3>
-                  <p className="mt-1 text-xs text-muted-foreground"><span aria-hidden>{worker?.portrait} </span>{worker?.name ?? 'Unassigned'} · {item.points} pts</p>
+                  {item.project && <p className="mb-1 text-xs text-primary">{item.project.title}{item.project.issueNumber != null && <> · GitHub issue #{item.project.issueNumber}</>}</p>}
+                  <h3 className="text-sm font-medium">{demo || item.project ? <button className="text-left after:absolute after:inset-0 hover:underline" onClick={()=>setDetailId(item.id)}>{item.title}</button> : item.title}</h3>
+                  <p className="mt-1 text-xs text-muted-foreground"><span aria-hidden>{worker?.portrait} </span>{worker?.name ?? 'Unassigned'} · {item.project && !item.project.estimated ? 'Not estimated' : item.points + ' pts'}</p>
+                  {item.project?.pickupAcknowledged !== undefined && <p className="mt-2 text-xs font-medium text-primary">
+                    {item.project.pickupAcknowledged ? 'Pickup acknowledged' : 'Awaiting pickup'}
+                  </p>}
                   {item.note && <p className="mt-2 text-xs text-muted-foreground">{item.note}</p>}
                   {(item.decisionIds ?? (item.waitsFor ? [item.waitsFor] : [])).map(id => {
                     const request = decisions?.find(candidate => candidate.id === id);
@@ -134,7 +174,7 @@ function Board({ items, roster, demo, loading, retry, decisions, decisionsPendin
                     const state = request ? decisionStateLabel(request)
                       : decisionsPending ? 'Loading decision state' : decisionsFailed ? 'Decision state unavailable' : 'Linked decision';
                     const obsolete = request?.status === 'superseded';
-                    return <Link key={id} className="mt-2 block text-xs underline"
+                    return <Link key={id} className="relative mt-2 block text-xs underline"
                       aria-label={`${title} · ${state}`}
                       to={`/?decision=${encodeURIComponent(id)}`}>
                       <span className={cn('font-medium', obsolete ? 'text-muted-foreground' : 'text-primary')}>{title}</span>
@@ -146,9 +186,9 @@ function Board({ items, roster, demo, loading, retry, decisions, decisionsPendin
             </div>
           </section>;
         })}
-      </div>
+      </div>}
       </>}
-      {projectsEnabled && <WorkroomProjects />}
+      {projectsEnabled && <WorkroomProjects boardItems={retry ? [] : items} />}
       {demo && <Link to="/workroom?view=evidence" className="mt-6 inline-block text-sm text-muted-foreground underline">Waveshare evidence sample</Link>}
     </div>
   </main>;

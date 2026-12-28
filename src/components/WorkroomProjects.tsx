@@ -23,7 +23,10 @@ const projectsSchema = z.array(z.object({
 type Result = { kind: "ready"; projects: z.infer<typeof projectsSchema> }
   | { kind: "loading" | "disabled" | "unavailable" };
 
-function ProjectList() {
+type BoardProps = { boardItems?: readonly { id: string; project?: { id: string } }[] };
+
+function ProjectList({ boardItems = [] }: BoardProps) {
+  const onBoard = new Map(boardItems.filter(item => item.project).map(item => [item.id, item.project!.id]));
   const [result, setResult] = useState<Result>({ kind: "loading" });
   useEffect(() => {
     let active = true;
@@ -55,7 +58,7 @@ function ProjectList() {
           className="text-sm underline" aria-label={`Open Discord source for ${project.title}`}>
           Open Discord source
         </a>}
-        <ul className="divide-y">{project.tasks.map(task => <li key={task.id} className="py-2">
+        <ul className="divide-y">{project.tasks.filter(task => onBoard.get(task.id) !== project.id).map(task => <li key={task.id} className="py-2">
           <strong>{task.title}</strong> · {task.state}
           <p>{task.acceptance}</p>
           {task.issueNumber !== null && <p>GitHub issue #{task.issueNumber}</p>}
@@ -65,7 +68,7 @@ function ProjectList() {
   </section>;
 }
 
-export function WorkroomProjects() {
+export function WorkroomProjects(props: BoardProps = {}) {
   const userId = useAuthStore(state => state.isDemoMode ? null : state.user?.id);
-  return userId ? <ProjectList key={userId} /> : null;
+  return userId ? <ProjectList key={userId} {...props} /> : null;
 }

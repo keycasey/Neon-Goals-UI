@@ -59,3 +59,19 @@ it("links only canonical Discord source messages without sending a referrer", as
   expect(screen.getAllByRole("link")).toHaveLength(1);
   expect(screen.getByText("Legacy")).not.toBeNull();
 });
+
+it("keeps project context but renders projected tasks only on the board", async () => {
+  const task = { id: "task", title: "Publish", acceptance: "Check", state: "pending", issueNumber: 7 };
+  vi.spyOn(apiClient, "get").mockResolvedValueOnce([{
+    ...project("Launch")[0], tasks: [task, { ...task, id: "other", title: "Review" }],
+  }]);
+  useAuthStore.setState({ user: user("owner"), isDemoMode: false });
+  const view = render(<WorkroomProjects boardItems={[{ id: "task", project: { id: "Launch" } }]} />);
+  await screen.findByText("Launch");
+  expect(screen.queryByText("Publish")).toBeNull();
+  expect(screen.getByText("Review")).not.toBeNull();
+  view.rerender(<WorkroomProjects boardItems={[{ id: "task", project: { id: "Different" } }]} />);
+  expect(screen.getByText("Publish")).not.toBeNull();
+  view.rerender(<WorkroomProjects />);
+  expect(screen.getByText("Publish")).not.toBeNull();
+});
