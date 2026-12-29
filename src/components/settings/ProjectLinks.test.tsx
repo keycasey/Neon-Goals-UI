@@ -65,3 +65,47 @@ it('does not offer claim review on a read-only or unconfigured pilot grant',asyn
  expect(screen.queryByRole('button',{name:'Review claim access'})).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'Revoke claim access'})).not.toBeInTheDocument();
 });
+
+const filingPreview={reviewId:'review',grantId:'grant',projectId:'project',title:'Fixture',
+ conversationId:thread,expiresAt,operations:['epic','create']};
+function filingOptions(active=false){
+ const result=options(false,false);
+ Object.assign(result.projects[0].agentGrants[0],active?{canCreateTasks:true}:{creationMemberId:'member'});
+ return result;
+}
+it('requires explicit filing consent and revokes it without unlinking reads',async()=>{
+ let active=false;
+ vi.spyOn(apiClient,'get').mockImplementation(async()=>filingOptions(active));
+ const post=vi.spyOn(apiClient,'post').mockImplementation(async path=>{
+  if(path===endpoint+'/creation/review')return filingPreview;
+  active=path===endpoint+'/creation/confirm';
+  return {ok:true};
+ });
+ vi.spyOn(window,'confirm').mockReturnValue(true);
+ render(<ProjectLinks/>);
+ const click=async(name:string)=>fireEvent.click(await screen.findByRole('button',{name}));
+ await click('Review filing access');
+ expect(await screen.findByText(/file unassigned Work Items/)).toHaveTextContent(thread);
+ await click('Cancel');
+ expect(post).toHaveBeenCalledTimes(1);
+ await click('Review filing access');
+ await click('Allow filing access');
+ await click('Revoke filing access');
+ expect(await screen.findByText(/Read access is unchanged/)).toBeVisible();
+ expect(await screen.findByText(/Read access until/)).toBeVisible();
+ const review=[endpoint+'/creation/review',{projectId:'project',grantId:'grant',memberId:'member'}];
+ expect(post.mock.calls).toEqual([review,review,
+  [endpoint+'/creation/confirm',{reviewId:'review',action:'allow_project_creation'}],
+  [endpoint+'/creation/revoke',{projectId:'project',grantId:'grant',action:'revoke_project_creation'}]]);
+});
+
+it.each([{conversationId:'another'},{grantId:'another'},{projectId:'another'},{operations:['epic','create','assign']}])(
+ 'rejects a changed filing preview %j',async change=>{
+ vi.spyOn(apiClient,'get').mockResolvedValue(filingOptions());
+ const post=vi.spyOn(apiClient,'post').mockResolvedValue({...filingPreview,...change});
+ render(<ProjectLinks/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Review filing access'}));
+ expect(await screen.findByRole('status')).toHaveTextContent('Could not verify');
+ expect(screen.queryByRole('button',{name:'Allow filing access'})).toBeNull();
+ expect(post).toHaveBeenCalledTimes(1);
+});
