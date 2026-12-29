@@ -1,3 +1,5 @@
+import { ProjectEpics } from "./ProjectEpics";
+import { epicSchema } from "./projectEpicSchema";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { ApiClientError, apiClient } from "@/services/apiClient";
@@ -11,6 +13,8 @@ const projectsSchema = z.array(z.object({
   title: z.string(),
   outcome: z.string(),
   sourceUrl: z.string().nullable().optional(),
+  epics: z.array(epicSchema).optional(),
+  canProvisionEpics: z.boolean().optional(),
   tasks: z.array(z.object({
     id: z.string(),
     title: z.string(),
@@ -58,6 +62,7 @@ function ProjectList({ boardItems = [] }: BoardProps) {
           className="text-sm underline" aria-label={`Open Discord source for ${project.title}`}>
           Open Discord source
         </a>}
+        {project.epics && <ProjectEpics projectId={project.id} initial={project.epics} canCreate={project.canProvisionEpics === true} />}
         <ul className="divide-y">{project.tasks.filter(task => onBoard.get(task.id) !== project.id).map(task => <li key={task.id} className="py-2">
           <strong>{task.title}</strong> · {task.state}
           <p>{task.acceptance}</p>
