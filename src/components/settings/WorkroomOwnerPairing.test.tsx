@@ -28,6 +28,9 @@ it('requires explicit browser actions, sends no phrase, and clears it after comp
   expect(post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Begin owner pairing'}));
   await screen.findByText(pending.phrase);
+  expect(screen.getByText(/Discord bot’s direct message/)).toBeVisible();
+  expect(screen.getByText(/Never post this phrase/)).toBeVisible();
+  expect(screen.queryByText(/pilot thread/i)).toBeNull();
   expect(post).toHaveBeenNthCalledWith(1,endpoint+'/begin',{action:'begin_owner_pairing'});
   expect(post).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button',{name:'The phrases match. Finish pairing'}));

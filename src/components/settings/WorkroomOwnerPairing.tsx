@@ -65,7 +65,8 @@ function OwnerPairingPanel() {
     {view ? <div className="space-y-2 rounded-lg border p-3">
       <p>{view.scopeLabel}</p>
       <p><strong>Comparison phrase:</strong><br/><code className="whitespace-nowrap">{view.phrase}</code></p>
-      <p>Use the pairing control in the pilot thread. Confirm only if Discord privately shows this exact phrase. Then return here to finish.</p>
+      <p>Open the pairing button in the Discord bot’s direct message. Confirm only if the phrases match, then return here to finish.</p>
+      <p>No DM? Stop here. Never post this phrase in a channel or send it to anyone.</p>
       <Button disabled={busy} onClick={()=>void finish()}>The phrases match. Finish pairing</Button>
     </div> : !paired && <Button variant="outline" disabled={busy} onClick={()=>void begin()}>Begin owner pairing</Button>}
   </section>;
