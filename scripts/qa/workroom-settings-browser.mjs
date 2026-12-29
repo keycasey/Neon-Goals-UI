@@ -9,11 +9,12 @@ const state = 'a'.repeat(43);
 const transactionId = '11111111-2222-4333-8444-555555555555';
 const confirmation = 'b'.repeat(43);
 try {
-  for (const mode of ['normal','signed-out','different-session','logout-before-confirm','duplicate-state']) {
+  for (const mode of ['normal','signed-out','different-session','logout-before-confirm','duplicate-state','missing-tab']) {
     const page = await browser.newPage({serviceWorkers:'block',viewport:{width:375,height:812}});
     page.setDefaultTimeout(6000);
     const actions = [], unexpected = [];
     await page.addInitScript(mode=>{
+      if(mode!=='missing-tab') sessionStorage.setItem('workroom.oauth.tab','t'.repeat(43));
       if(mode!=='signed-out') localStorage.setItem('auth_token',mode==='different-session'?'other':'original');
     },mode);
     await page.route('**/*',async route=>{
@@ -41,7 +42,7 @@ try {
           if(req.headers().authorization==='Bearer other') return route.fulfill({status:404,json:{}});
           assert.equal(req.headers().authorization,'Bearer original');
           if(body.action==='exchange') {
-            assert.deepEqual(body,{action:'exchange',code:'fixture',state});
+            assert.deepEqual(body,{action:'exchange',tabKey:'t'.repeat(43),code:'fixture',state});
             return route.fulfill({json:{transactionId,confirmation,validUntilMs:Date.now()+50000}});
           }
           assert.deepEqual(body,{action:'confirm',transactionId,confirmation});
@@ -61,7 +62,7 @@ try {
     }
     await page.getByText(mode==='normal'?/Owner paired/:/Could not verify/).waitFor();
     assert.equal(page.url(),origin+path);
-    assert.deepEqual(actions,mode==='normal'?['exchange','confirm']:['signed-out','duplicate-state'].includes(mode)?[]:['exchange']);
+    assert.deepEqual(actions,mode==='normal'?['exchange','confirm']:['signed-out','duplicate-state','missing-tab'].includes(mode)?[]:['exchange']);
     assert.deepEqual(unexpected,[]);
     console.log(mode,'passed');
     await page.close();

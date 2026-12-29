@@ -48,8 +48,11 @@ function OwnerPairingPanel() {
     if (!view || Date.parse(view.expiresAt)<=Date.now()) return;
     setBusy(true);
     try {
+      const tabKey = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+        .replaceAll('+','-').replaceAll('/','_').slice(0,43);
+      sessionStorage.setItem('workroom.oauth.tab',tabKey);
       const response = z.strictObject({url:z.string()}).parse(await apiClient.post(endpoint+'/settings',{
-        action:'start',transactionId:view.transactionId,
+        action:'start',tabKey,transactionId:view.transactionId,
       }));
       const url = new URL(response.url);
       if (url.origin !== 'https://discord.com' || url.pathname !== '/oauth2/authorize'
