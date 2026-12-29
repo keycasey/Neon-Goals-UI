@@ -44,6 +44,20 @@ function OwnerPairingPanel() {
     }finally {setBusy(false);}
   }
 
+  async function fallback() {
+    if (!view || Date.parse(view.expiresAt)<=Date.now()) return;
+    setBusy(true);
+    try {
+      const response = z.strictObject({url:z.string()}).parse(await apiClient.post(endpoint+'/settings',{
+        action:'start',transactionId:view.transactionId,
+      }));
+      const url = new URL(response.url);
+      if (url.origin !== 'https://discord.com' || url.pathname !== '/oauth2/authorize'
+        || url.searchParams.get('scope') !== 'identify' || url.username || url.password) throw new Error();
+      window.location.assign(url.href);
+    } catch { setMessage('Discord verification unavailable.'); setBusy(false); }
+  }
+
   async function finish() {
     if (!view || Date.parse(view.expiresAt)<=Date.now()) return;
     setBusy(true);setMessage('');
@@ -66,8 +80,9 @@ function OwnerPairingPanel() {
       <p>{view.scopeLabel}</p>
       <p><strong>Comparison phrase:</strong><br/><code className="whitespace-nowrap">{view.phrase}</code></p>
       <p>Open the pairing button in the Discord bot’s direct message. Confirm only if the phrases match, then return here to finish.</p>
-      <p>No DM? Stop here. Never post this phrase in a channel or send it to anyone.</p>
+      <p>Never post this phrase in a channel or send it to anyone.</p>
       <Button disabled={busy} onClick={()=>void finish()}>The phrases match. Finish pairing</Button>
+      <Button variant="outline" disabled={busy} onClick={()=>void fallback()}>No DM? Verify with Discord</Button>
     </div> : !paired && <Button variant="outline" disabled={busy} onClick={()=>void begin()}>Begin owner pairing</Button>}
   </section>;
 }
