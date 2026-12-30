@@ -2,6 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="referrer" content="no-referrer" />
+    <script>
+      // Scrub before the module graph loads, even if an asset fails to download.
+      const takeWorkroomQuery = (() => {
+        if (location.pathname !== '/settings/workroom/discord/callback') return;
+        let query = location.search;
+        history.replaceState(null, '', location.pathname);
+        setTimeout(() => { query = ''; }, 60000);
+        return () => { const value = query; query = ''; return value; };
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Neon Goals - Crush your goals in style</title>
     <meta name="description" content="Consolidate your personal goals across items, finances, and actions with AI-powered assistance." />
@@ -28,6 +39,14 @@
 
   <body>
     <div id="root"></div>
+    <script>
+      if (takeWorkroomQuery) {
+        const link = document.createElement('a');
+        link.href = '/settings';
+        link.textContent = 'If verification does not load, return to Settings';
+        document.getElementById('root').append(link);
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
