@@ -85,7 +85,8 @@ function OwnerPairingPanel() {
       <p>Open the pairing button in the Discord bot’s direct message. Confirm only if the phrases match, then return here to finish.</p>
       <p>Never post this phrase in a channel or send it to anyone.</p>
       <Button disabled={busy} onClick={()=>void finish()}>The phrases match. Finish pairing</Button>
-      <Button variant="outline" disabled={busy} onClick={()=>void fallback()}>No DM? Verify with Discord</Button>
+      {import.meta.env.VITE_WORKROOM_SETTINGS_OAUTH_ENABLED === 'true' &&
+        <Button variant="outline" disabled={busy} onClick={()=>void fallback()}>No DM? Verify with Discord</Button>}
     </div> : !paired && <Button variant="outline" disabled={busy} onClick={()=>void begin()}>Begin owner pairing</Button>}
   </section>;
 }

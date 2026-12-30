@@ -60,3 +60,18 @@ it('refuses extra data, hides the flow in demo mode, and drops the view on accou
   await waitFor(()=>expect(screen.queryByRole('region',{name:'Workroom owner pairing'})).toBeNull());
   expect(post).toHaveBeenCalledTimes(2);
 });
+
+it.each([undefined,'false','true'])('offers fallback only when explicitly enabled (%s)',async flag=>{
+  vi.stubEnv('VITE_WORKROOM_SETTINGS_OAUTH_ENABLED',flag);
+  try {
+    const pending = view();
+    const post = vi.spyOn(apiClient,'post').mockResolvedValueOnce(pending);
+    const panel=render(<WorkroomOwnerPairing/>);
+    fireEvent.click(screen.getByRole('button',{name:'Begin owner pairing'}));
+    await screen.findByText(pending.phrase);
+    expect(screen.getByText(/Discord bot’s direct message/)).toBeVisible();
+    expect(Boolean(screen.queryByRole('button',{name:/No DM/}))).toBe(flag==='true');
+    expect(post).toHaveBeenCalledTimes(1);
+    panel.unmount();
+  } finally { vi.unstubAllEnvs(); }
+});

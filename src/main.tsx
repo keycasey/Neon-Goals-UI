@@ -4,7 +4,8 @@ import "./index.css";
 
 const root = createRoot(document.getElementById("root")!);
 if (isWorkroomCallback) {
-  if (import.meta.env.VITE_WORKROOM_OWNER_PAIRING_ENABLED === 'true') {
+  if (import.meta.env.VITE_WORKROOM_OWNER_PAIRING_ENABLED === 'true'
+      && import.meta.env.VITE_WORKROOM_SETTINGS_OAUTH_ENABLED === 'true') {
     void import('./components/settings/WorkroomCallback').then(({WorkroomCallback})=>root.render(<WorkroomCallback />))
       .catch(()=>root.render(<a href="/settings">Could not verify this request. Return to Settings</a>));
   } else root.render(<a href="/settings">Pairing unavailable. Return to Settings</a>);
