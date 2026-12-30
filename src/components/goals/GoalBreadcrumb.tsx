@@ -1,3 +1,4 @@
+import { goalDisplayTitle } from '@/lib/goalBrief';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronRight, Home, Scan } from 'lucide-react';
@@ -37,14 +38,14 @@ export const GoalBreadcrumb: React.FC<GoalBreadcrumbProps> = ({
   
   // Add navigation stack (parent goals)
   navigationStack.forEach((goal) => {
-    items.push({ id: goal.id, label: goal.title, isCurrent: false });
+    items.push({ id: goal.id, label: goalDisplayTitle(goal), isCurrent: false });
   });
   
   // Add current goal
   if (currentGoal) {
     items.push({ 
       id: currentGoal.id, 
-      label: currentGoal.title, 
+      label: goalDisplayTitle(currentGoal),
       isCurrent: !candidateName 
     });
   }

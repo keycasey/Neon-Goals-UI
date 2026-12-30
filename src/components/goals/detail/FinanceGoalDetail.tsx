@@ -1,3 +1,5 @@
+import { goalDisplayTitle } from '@/lib/goalBrief';
+import { GoalBriefDetails } from '../GoalBriefDetails';
 import { balanceProgress } from '@/lib/progressCalculator';
 import React from 'react';
 import { motion } from 'framer-motion';
@@ -57,9 +59,10 @@ export const FinanceGoalDetail: React.FC<FinanceGoalDetailProps> = ({ goal }) =>
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <span className="badge-accent mb-2 inline-block">Finance Goal</span>
           <h1 className="font-heading text-3xl lg:text-4xl font-bold text-foreground">
-            {goal.title}
+            {goalDisplayTitle(goal)}
           </h1>
           <FinanceInstitutionName goal={goal} className="text-lg" />
+          <GoalBriefDetails goal={goal} showHumanDescription={false} />
         </div>
       </motion.div>
 

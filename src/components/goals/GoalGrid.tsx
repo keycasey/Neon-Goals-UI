@@ -1,3 +1,4 @@
+import { goalDisplayTitle } from '@/lib/goalBrief';
 import React, { useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -413,7 +414,7 @@ function GoalLaneAction({ goal }: { goal: Goal }) {
 
   return (
     <div className="px-1">
-      <button type="button" disabled={saving} onClick={handleMove} aria-label={`${label}: ${goal.title}`}
+      <button type="button" disabled={saving} onClick={handleMove} aria-label={`${label}: ${goalDisplayTitle(goal)}`}
         className="min-h-11 rounded-md px-2 text-sm font-medium text-primary hover:underline disabled:opacity-60">
         {saving ? 'Saving…' : label}
       </button>

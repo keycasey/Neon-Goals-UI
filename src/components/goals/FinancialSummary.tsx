@@ -1,3 +1,4 @@
+import { goalDisplayTitle } from '@/lib/goalBrief';
 import { balanceProgress } from '@/lib/progressCalculator';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -464,7 +465,7 @@ export const FinancialSummary: React.FC<FinancialSummaryProps> = ({ className })
                 <div key={goal.id} className="space-y-1">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-foreground font-medium truncate">
-                      {goal.institutionIcon} {goal.title}
+                      {goal.institutionIcon} {goalDisplayTitle(goal)}
                     </span>
                     <span className="text-muted-foreground">
                       {progress.toFixed(0)}%

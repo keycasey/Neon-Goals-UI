@@ -1,3 +1,4 @@
+import { goalDisplayTitle } from '@/lib/goalBrief';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Route, Target } from 'lucide-react';
 import { toast } from 'sonner';
@@ -106,7 +107,7 @@ export function GoalPlanningDialog({ open, onOpenChange, initialGoalId }: GoalPl
               <Select value={goalId} onValueChange={setGoalId}>
                 <SelectTrigger><SelectValue placeholder="Choose a goal" /></SelectTrigger>
                 <SelectContent>
-                  {actionGoals.map((goal) => <SelectItem key={goal.id} value={goal.id}>{goal.title}</SelectItem>)}
+                  {actionGoals.map((goal) => <SelectItem key={goal.id} value={goal.id}>{goalDisplayTitle(goal)}</SelectItem>)}
                 </SelectContent>
               </Select>
               {selectedGoal?.description && <p className="text-xs text-muted-foreground">Done means: {selectedGoal.description}</p>}

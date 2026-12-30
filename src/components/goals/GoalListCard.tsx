@@ -1,3 +1,4 @@
+import { goalDisplayTitle, goalDisplaySummary } from '@/lib/goalBrief';
 import { ProductImage } from './ProductImage';
 import { useAuthStore } from '@/store/useAuthStore';
 import React from 'react';
@@ -199,7 +200,7 @@ export const GoalListCard: React.FC<GoalListCardProps> = ({
             {hasValidSelection(goal as ItemGoal) && (goal as ItemGoal).productImage ? (
               <ProductImage
                 src={(goal as ItemGoal).productImage}
-                alt={goal.title}
+                alt={goalDisplayTitle(goal)}
                 className="w-full h-full object-cover"
               />
             ) : (
@@ -226,7 +227,7 @@ export const GoalListCard: React.FC<GoalListCardProps> = ({
         {/* Title row with badge */}
         <div className="flex items-start gap-2 mb-0.5">
           <h3 className="font-heading font-semibold text-foreground text-sm sm:text-base flex-1 min-w-0">
-            {goal.title}
+            {goalDisplayTitle(goal)}
           </h3>
           {/* Category Badge - always visible, right justified */}
           <span className={cn(
@@ -239,7 +240,7 @@ export const GoalListCard: React.FC<GoalListCardProps> = ({
         </div>
         {/* Description */}
         <p className="text-xs sm:text-sm text-muted-foreground line-clamp-1">
-          {getNextInfo()}
+          {goal.agentCreated ? goalDisplaySummary(goal) || getNextInfo() : getNextInfo()}
         </p>
       </div>
 

@@ -1,5 +1,5 @@
 import { apiClient } from './apiClient';
-import type { ActionGoal, FinanceGoal, Goal, GoalType, ItemGoal, ScrapeJob } from '@/types/goals';
+import type { ActionGoal, FinanceGoal, Goal, GoalBrief, GoalType, ItemGoal, ScrapeJob } from '@/types/goals';
 
 type BackendItemData = Partial<ItemGoal> & {
   searchFilters?: Record<string, unknown>;
@@ -118,6 +118,10 @@ function buildGoalRelationships(goals: BackendGoal[]): Goal[] {
 }
 
 export const goalsService = {
+  async setBrief(id: string, brief: GoalBrief | null) {
+    return apiClient.patch(`/goals/${encodeURIComponent(id)}/brief`, { brief });
+  },
+
   async getAll(filters?: { type?: string; status?: string }) {
     const params = new URLSearchParams();
     if (filters?.type) params.append('type', filters.type);

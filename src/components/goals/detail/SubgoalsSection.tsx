@@ -1,3 +1,4 @@
+import { goalDisplayTitle, goalDisplaySummary } from '@/lib/goalBrief';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Layers, ChevronRight } from 'lucide-react';
@@ -38,8 +39,8 @@ export const SubgoalsSection: React.FC<SubgoalsSectionProps> = ({ goal }) => {
           >
             <div className="w-1 h-8 rounded-full bg-[var(--neon-magenta)]" />
             <div className="flex-1 min-w-0">
-              <span className="text-sm font-medium text-foreground">{subgoal.title}</span>
-              <p className="text-xs text-muted-foreground truncate">{subgoal.description}</p>
+              <span className="text-sm font-medium text-foreground">{goalDisplayTitle(subgoal)}</span>
+              <p className="text-xs text-muted-foreground truncate">{goalDisplaySummary(subgoal)}</p>
             </div>
             <span className={cn(
               "text-xs px-2 py-1 rounded-full",

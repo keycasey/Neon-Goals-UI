@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useViewStore } from '@/store/useViewStore';
 import { useGoalsStore } from '@/store/useGoalsStore';
 import { SIDEBAR_HANDLE_WIDTH } from '@/components/layout/Sidebar';
+import { goalsService } from '@/services/goalsService';
 import { GoalBreadcrumb } from './GoalBreadcrumb';
 import { GroupGoalDetail, ActionGoalDetail, FinanceGoalDetail, ItemGoalDetail, containerVariants, springConfig } from './detail';
 import type { Goal, ItemGoal, FinanceGoal, ActionGoal, GroupGoal } from '@/types/goals';
@@ -36,6 +37,36 @@ export const GoalDetailView: React.FC<GoalDetailViewProps> = ({ goal, onClose })
     navigateBack,
   } = useViewStore();
   const { goals } = useGoalsStore();
+
+  const { id, title, description, briefPending, briefSourceVersion } = goal;
+  useEffect(() => {
+    if (!briefPending) return;
+    let active = true;
+    let remaining = 4;
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      try {
+        if (!document.hidden) {
+          const current = await goalsService.getOne(id);
+          if (!active) return;
+          if (!current.briefPending && current.briefSourceVersion === briefSourceVersion && current.title === title && current.description === description) {
+            const replace = (rows: Goal[]): Goal[] => rows.map(row =>
+              row.id === id && row.title === title && row.description === description && row.briefPending && row.briefSourceVersion === briefSourceVersion
+                ? { ...row, briefPending: false, generatedBrief: current.generatedBrief }
+                : row.subgoals?.length ? { ...row, subgoals: replace(row.subgoals) } : row
+            );
+            useGoalsStore.setState(state => ({ goals: replace(state.goals) }));
+            return;
+          }
+        }
+      } catch {
+        // Keep the excerpt when the API or the generator is unavailable.
+      }
+      if (active && --remaining > 0) timer = setTimeout(refresh, 15_000);
+    };
+    timer = setTimeout(refresh, 15_000);
+    return () => { active = false; clearTimeout(timer); };
+  }, [id, title, description, briefPending, briefSourceVersion]);
 
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);

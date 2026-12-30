@@ -1,3 +1,5 @@
+import { goalDisplayTitle } from '@/lib/goalBrief';
+import { GoalBriefDetails } from '../GoalBriefDetails';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Plus, Layers } from 'lucide-react';
@@ -43,9 +45,9 @@ export const ActionGoalDetail: React.FC<ActionGoalDetailProps> = ({ goal }) => {
       <motion.div variants={itemVariants} className="mb-8">
         <span className="badge-success mb-2 inline-block">Action Goal</span>
         <h1 className="font-heading text-3xl lg:text-4xl font-bold text-foreground mb-2">
-          {goal.title}
+          {goalDisplayTitle(goal)}
         </h1>
-        <p className="text-lg text-muted-foreground">{goal.description}</p>
+        <GoalBriefDetails goal={goal} />
       </motion.div>
 
       {/* Motivation Card */}

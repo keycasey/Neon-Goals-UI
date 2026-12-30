@@ -1,3 +1,4 @@
+import { goalDisplayTitle, goalDisplaySummary } from '@/lib/goalBrief';
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Circle, ChevronDown, ChevronUp } from 'lucide-react';
@@ -80,10 +81,10 @@ export const ActionGoalCard: React.FC<ActionGoalCardProps> = ({
         <div className="mb-4 flex flex-wrap items-start gap-2">
           <div className="min-w-0 grow basis-44">
             <h3 className="font-heading font-semibold text-foreground text-lg mb-1 break-words">
-              {goal.title}
+              {goalDisplayTitle(goal)}
             </h3>
             <p className="text-sm text-muted-foreground line-clamp-2">
-              {goal.description}
+              {goalDisplaySummary(goal)}
             </p>
           </div>
           <GoalCardActions goal={goal} onArchive={onArchive} onDelete={onDelete} />
@@ -220,10 +221,10 @@ export const ActionGoalCard: React.FC<ActionGoalCardProps> = ({
                 <div className="flex items-start justify-between mb-2 pl-2">
                   <div className="flex-1">
                     <h4 className="font-medium text-foreground text-sm">
-                      {subgoal.title}
+                      {goalDisplayTitle(subgoal)}
                     </h4>
                     <p className="text-xs text-muted-foreground line-clamp-1">
-                      {subgoal.description}
+                      {goalDisplaySummary(subgoal)}
                     </p>
                   </div>
 

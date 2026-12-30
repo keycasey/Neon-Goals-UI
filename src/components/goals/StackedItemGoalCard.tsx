@@ -1,3 +1,4 @@
+import { goalDisplayTitle } from '@/lib/goalBrief';
 import { ProductImage } from './ProductImage';
 import { useAuthStore } from '@/store/useAuthStore';
 import React, { useState, useMemo } from 'react';
@@ -148,7 +149,7 @@ export const StackedItemGoalCard = React.forwardRef<
             <>
               <ProductImage
                 src={frontGoal.productImage}
-                alt={frontGoal.title}
+                alt={goalDisplayTitle(frontGoal)}
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-background/80 to-transparent" />
@@ -160,7 +161,7 @@ export const StackedItemGoalCard = React.forwardRef<
         {/* Content */}
         <div className="p-4">
           <h3 className="font-heading font-semibold text-foreground truncate mb-1">
-            {frontGoal.stackId?.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase()) ?? frontGoal.title}
+            {frontGoal.stackId?.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase()) ?? goalDisplayTitle(frontGoal)}
           </h3>
           <p className="text-sm text-muted-foreground truncate mb-3">
             {sortedGoals.length} items for your build
@@ -257,7 +258,7 @@ export const StackedItemGoalCard = React.forwardRef<
                   ) : (
                     <ProductImage
                       src={goal.productImage}
-                      alt={goal.title}
+                      alt={goalDisplayTitle(goal)}
                       className="w-full h-full object-cover transition-transform duration-300 group-hover/item:scale-110"
                     />
                   )}
@@ -266,7 +267,7 @@ export const StackedItemGoalCard = React.forwardRef<
                 {/* Info */}
                 <div className="min-w-0 grow basis-32">
                   <h4 className="font-medium text-foreground break-words text-sm">
-                    {goal.title}
+                    {goalDisplayTitle(goal)}
                   </h4>
                   <p className="text-xs text-muted-foreground truncate">
                     {goal.retailerName}
