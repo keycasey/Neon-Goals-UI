@@ -1,7 +1,7 @@
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useParams, useMatch, Navigate, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -24,7 +24,9 @@ import Login from "./pages/Login";
 import Callback from "./pages/Callback";
 import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
-import { apiClient } from "./services/apiClient";
+import { ApiClientError, apiClient } from "./services/apiClient";
+import { goalsService } from "./services/goalsService";
+import { ObjectFrame } from "./components/layout/ObjectFrame";
 import { authService } from "./services/authService";
 import { isBillingEnabled } from "@/services/billingService";
 import { findGoalById, visibleGoalId } from "./lib/goalRouteSelection";
@@ -240,45 +242,59 @@ const GoalDetailPageWrapper = () => {
   const { goalId } = useParams<{ goalId: string }>();
   const navigate = useNavigate();
   const goals = useGoalsStore((state) => state.goals);
-  const currentGoalId = useViewStore((state) => state.currentGoalId);
+  const userId = useAuthStore((state) => state.user?.id);
+  const isDemoMode = useAuthStore((state) => state.isDemoMode);
   const selectGoal = useViewStore((state) => state.selectGoal);
   const closeGoal = useViewStore((state) => state.closeGoal);
-
-  // Debug: Track component lifecycle
-  useEffect(() => {
-    console.log('[GoalDetailPageWrapper] MOUNTED', { goalId });
-    return () => {
-      console.log('[GoalDetailPageWrapper] UNMOUNTED', { goalId });
-    };
-  }, [goalId]);
-
   const displayedGoalId = useVisibleGoalId(goalId);
-  const goal = displayedGoalId ? findGoalById(goals, displayedGoalId) : null;
+  const cachedGoal = displayedGoalId ? findGoalById(goals, displayedGoalId) : null;
+  const detail = useQuery({
+    queryKey: ["goal-link", userId, goalId],
+    queryFn: ({ signal }) => goalsService.getOne(goalId!, signal),
+    enabled: !!goalId && !!userId && !isDemoMode && !cachedGoal,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const goal = cachedGoal ?? (displayedGoalId && detail.data
+    ? findGoalById([detail.data], displayedGoalId)
+    : null);
 
-  // Update store when URL changes (only sync from URL to store, not the reverse)
+  // Only URL changes reset drilldown; the stack can navigate within this URL.
   useEffect(() => {
-    if (goalId && goalId !== currentGoalId) {
-      selectGoal(goalId);
-    }
-    // Clear goal when navigating away
-    return () => {
-      if (currentGoalId) {
-        closeGoal();
-      }
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [goalId]); // Only depend on goalId (URL param), not currentGoalId (store state)
-
-  if (!goal) {
-    return <Navigate to="/" replace />;
-  }
+    if (goalId) selectGoal(goalId);
+    return closeGoal;
+  }, [goalId, selectGoal, closeGoal]);
 
   const handleClose = () => {
     closeGoal();
     navigate('/');
   };
 
-  return <GoalDetailView goal={goal} onClose={handleClose} />;
+  if (goal) return <GoalDetailView goal={goal} onClose={handleClose} />;
+
+  const loading = !isDemoMode && detail.isFetching;
+  const unavailable = isDemoMode || !detail.error || (
+    detail.error instanceof ApiClientError && [403, 404].includes(detail.error.status)
+  );
+  return (
+    <ObjectFrame>
+      <main className="mx-auto w-full max-w-lg space-y-4 p-6 sm:pt-12">
+        {loading ? <p role="status">Loading goal…</p> : (
+          <>
+            <h1 className="text-xl font-semibold">{unavailable ? "Goal unavailable" : "Couldn’t load goal"}</h1>
+            <p className="text-muted-foreground">{unavailable
+              ? "This goal may not exist or may not be available to your account."
+              : "Something went wrong loading this goal. Please try again."}</p>
+            <div className="flex flex-wrap gap-3">
+              {!unavailable && <button type="button" className="rounded-md border px-4 py-2" onClick={() => void detail.refetch()}>Try again</button>}
+              <button type="button" className="rounded-md border px-4 py-2" onClick={handleClose}>Back to dashboard</button>
+            </div>
+          </>
+        )}
+      </main>
+    </ObjectFrame>
+  );
 };
 
 const App = () => (
