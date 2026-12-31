@@ -72,7 +72,12 @@ export function ConnectedApps() {
         </li>)}
       </ul>}
       <TeamAccess />
-      {import.meta.env.VITE_WORKROOM_OWNER_PAIRING_ENABLED === "true" && <WorkroomPilotSettings />}
+      {import.meta.env.VITE_WORKROOM_OWNER_PAIRING_ENABLED === "true" && (
+        <details className="border-t pt-4">
+          <summary className="cursor-pointer font-medium">Optional Discord setup</summary>
+          <WorkroomPilotSettings />
+        </details>
+      )}
       {import.meta.env.VITE_WORKROOM_PROJECTS_ENABLED === "true" && <ProjectLinks />}
     </section>
   );

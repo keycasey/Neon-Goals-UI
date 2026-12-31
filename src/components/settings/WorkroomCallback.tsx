@@ -24,7 +24,7 @@ export function WorkroomCallback() {
       if (!sameSession() || result.validUntilMs <= Date.now()) throw new Error();
       if (active) {
         setPending(result);
-        setMessage('Discord account verified. Pair this Neon account with the private Workroom pilot? This grants no project access.');
+        setMessage('Discord account verified. Link this Discord account to Neon? This grants no project access.');
       }
     }).catch(()=>{ if (active) setMessage(failed); });
     return ()=>{ active=false; };
@@ -49,7 +49,7 @@ export function WorkroomCallback() {
     } catch { setMessage('Pairing could not be confirmed. Check the pairing status before trying again.'); }
   }
   return <main className="mx-auto max-w-md space-y-5 px-5 py-12">
-    <h1 className="font-heading text-xl font-bold">Workroom owner pairing</h1>
+    <h1 className="font-heading text-xl font-bold">Link your Discord account</h1>
     <p role="status">{message}</p>
     {pending && <Button onClick={()=>void confirm()}>Confirm pairing</Button>}
     <a className="block underline" href="/settings">Return to Settings</a>

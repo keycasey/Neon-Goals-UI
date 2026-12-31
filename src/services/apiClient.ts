@@ -102,6 +102,12 @@ class ApiClient {
       },
     };
 
+    // A 307/308 could replay a pairing write even when the UI submits just once.
+    if (config.method === 'POST' &&
+        /^\/api\/team-access\/projects\/pilot\/pairing\/(begin|start|confirmation|complete|settings)(?:[/?#]|$)/.test(apiEndpoint)) {
+      config.redirect = 'error';
+    }
+
     const response = await fetch(url, config);
 
     // Handle 401 Unauthorized - token expired

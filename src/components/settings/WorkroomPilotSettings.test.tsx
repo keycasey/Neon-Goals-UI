@@ -14,7 +14,7 @@ it('uses setup only when the exact owner is eligible and keeps both actions expl
   const post=vi.spyOn(apiClient,'post').mockResolvedValueOnce({teamPrepared:true})
     .mockRejectedValueOnce(new Error('Private lookup not yet ready')).mockResolvedValueOnce({workerPrepared:true});
   render(<WorkroomPilotSettings/>);
-  const team=await screen.findByRole('button',{name:'Prepare pilot team'});
+  const team=await screen.findByRole('button',{name:'Prepare Discord team'});
   expect(get).toHaveBeenCalledExactlyOnceWith(endpoint+'/setup-status');
   expect(post).not.toHaveBeenCalled();
   fireEvent.click(team);
@@ -33,7 +33,7 @@ it('shows pairing instead of accepting setup data with unexpected account detail
   vi.spyOn(apiClient,'get').mockResolvedValue({setupAvailable:true,teamPrepared:true,ownerId:'not-rendered'});
   const post=vi.spyOn(apiClient,'post');
   render(<WorkroomPilotSettings/>);
-  await screen.findByRole('button',{name:'Begin owner pairing'});
+  await screen.findByRole('button',{name:'Link Discord account'});
   expect(screen.queryByRole('button',{name:'Prepare Discord worker'})).toBeNull();
   expect(screen.queryByText('not-rendered')).toBeNull();
   expect(post).not.toHaveBeenCalled();
@@ -44,12 +44,12 @@ it('keeps the idempotent team step available after a publication failure and rel
   const post=vi.spyOn(apiClient,'post').mockRejectedValueOnce(new Error('Publication unavailable'))
     .mockResolvedValueOnce({teamPrepared:true});
   const first=render(<WorkroomPilotSettings/>);
-  fireEvent.click(await screen.findByRole('button',{name:'Prepare pilot team'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Prepare Discord team'}));
   await screen.findByText(/Team setup was not verified/);
   expect(screen.queryByRole('button',{name:'Prepare Discord worker'})).toBeNull();
   first.unmount();
   render(<WorkroomPilotSettings/>);
-  fireEvent.click(await screen.findByRole('button',{name:'Prepare pilot team'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Prepare Discord team'}));
   await screen.findByRole('button',{name:'Prepare Discord worker'});
   expect(post.mock.calls).toEqual([
     [endpoint+'/team',{action:'prepare_pilot_team'}],
