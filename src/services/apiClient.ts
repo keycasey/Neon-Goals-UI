@@ -133,8 +133,8 @@ class ApiClient {
     return response.json();
   }
 
-  async get<T>(endpoint: string, includeAuth = true): Promise<T> {
-    return this.request<T>(endpoint, { method: 'GET' }, includeAuth);
+  async get<T>(endpoint: string, includeAuth = true, signal?: AbortSignal): Promise<T> {
+    return this.request<T>(endpoint, { method: 'GET', ...(signal ? { signal } : {}) }, includeAuth);
   }
 
   async post<T>(endpoint: string, data?: unknown, includeAuth = true, signal?: AbortSignal): Promise<T> {

@@ -10,12 +10,12 @@ function neonStatus<T extends { status?: unknown }>(goal: T): T {
   return goal.status === 'ready_to_review' ? { ...goal, status: 'active' } : goal;
 }
 
-interface BackendGoal extends Record<string, unknown> {
+interface BackendGoal<Child = Goal> extends Record<string, unknown> {
   status?: unknown;
   id: string;
   type: GoalType;
   parentGoalId?: string;
-  subgoals?: Goal[];
+  subgoals?: Child[];
   itemData?: BackendItemData;
   financeData?: Partial<FinanceGoal>;
   actionData?: Partial<ActionGoal>;
@@ -23,7 +23,7 @@ interface BackendGoal extends Record<string, unknown> {
 }
 
 // Transform backend response to frontend format
-function transformGoal(goal: BackendGoal, subgoals: Goal[] = []): Goal {
+function transformGoal(goal: BackendGoal<unknown>, subgoals: Goal[] = []): Goal {
   if (!goal) throw new Error('Goal response was empty');
   goal = neonStatus(goal);
   subgoals = subgoals.map(neonStatus);
@@ -87,6 +87,12 @@ function transformGoal(goal: BackendGoal, subgoals: Goal[] = []): Goal {
   } as unknown as Goal;
 }
 
+type BackendGoalDetail = BackendGoal<BackendGoalDetail>;
+
+function transformGoalDetail(goal: BackendGoalDetail): Goal {
+  return transformGoal(goal, goal.subgoals?.map(transformGoalDetail));
+}
+
 // Build parent-child relationships from flat array of goals
 function buildGoalRelationships(goals: BackendGoal[]): Goal[] {
   // Create a map for quick lookup
@@ -142,9 +148,9 @@ export const goalsService = {
     throw new Error('Goals response was not an array');
   },
 
-  async getOne(id: string) {
-    const response = await apiClient.get<BackendGoal>(`/goals/${id}`);
-    return transformGoal(response);
+  async getOne(id: string, signal?: AbortSignal) {
+    const response = await apiClient.get<BackendGoalDetail>(`/goals/${encodeURIComponent(id)}`, true, signal);
+    return transformGoalDetail(response);
   },
 
   async createItemGoal(data: unknown) {
