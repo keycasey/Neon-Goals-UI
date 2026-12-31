@@ -1,3 +1,4 @@
+import { DiscordIdentities } from './DiscordIdentities';
 import { TeamPreview } from './TeamPreview';
 import { useEffect, useState } from 'react';
 import { apiClient } from '@/services/apiClient';
@@ -72,6 +73,7 @@ export function TeamAccess() {
             ))}
           </dl>
           <p className="text-xs text-muted-foreground">Each grant type counts a membership once. Write access includes reading. Agents only see goals shared with their team, subject to assignment.</p>
+          <DiscordIdentities />
           <TeamPreview manage={state.membershipManagement === true} busy={busy} onPending={() => { setBusy(true); setNotice('Updating membership…'); }}
             onResult={message => {
               setNotice(message);
