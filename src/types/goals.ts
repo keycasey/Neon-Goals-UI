@@ -22,11 +22,18 @@ export interface ScrapeJob {
   results?: unknown;
 }
 
+export interface GoalBrief { title: string; summary: string }
+
 export interface Goal {
   id: string;
   type: GoalType;
   title: string;
   description: string;
+  agentCreated?: boolean;
+  briefPending?: boolean;
+  briefSourceVersion?: number;
+  generatedBrief?: GoalBrief | null;
+  briefOverride?: GoalBrief | null;
   createdAt: Date;
   updatedAt: Date;
   status: GoalStatus;

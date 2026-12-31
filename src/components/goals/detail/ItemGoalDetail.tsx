@@ -1,3 +1,5 @@
+import { goalDisplayTitle } from '@/lib/goalBrief';
+import { GoalBriefDetails } from '../GoalBriefDetails';
 import React, { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ExternalLink, Layers, Scan, AlertCircle } from 'lucide-react';
@@ -283,7 +285,7 @@ export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
           <>
             <img
               src={displayImage}
-              alt={latestGoal.title}
+              alt={goalDisplayTitle(latestGoal)}
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent" />
@@ -338,7 +340,7 @@ export const ItemGoalDetail: React.FC<ItemGoalDetailProps> = ({ goal }) => {
           <h1 className="font-heading text-3xl lg:text-4xl font-bold text-foreground mb-2">
             {latestGoal.title}
           </h1>
-          <p className="text-lg text-muted-foreground">{latestGoal.description}</p>
+          <GoalBriefDetails goal={latestGoal} />
         </motion.div>
 
         {/* Price Card */}

@@ -1,3 +1,4 @@
+import { goalDisplayTitle, goalDisplaySummary } from '@/lib/goalBrief';
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TrendingUp, TrendingDown, ChevronDown, ChevronUp, Target } from 'lucide-react';
@@ -88,8 +89,9 @@ export const FinanceGoalCard: React.FC<FinanceGoalCardProps> = ({
             <FinanceInstitutionIcon value={goal.institutionIcon} className="size-10 rounded-xl text-xl" />
             <div className="min-w-0">
               <h3 className="font-heading font-semibold text-foreground break-words">
-                {goal.title}
+                {goalDisplayTitle(goal)}
               </h3>
+              {goal.agentCreated && <p className="line-clamp-2 text-sm text-muted-foreground">{goalDisplaySummary(goal)}</p>}
               <FinanceInstitutionName goal={goal} className="text-sm" />
             </div>
           </div>
@@ -198,10 +200,10 @@ export const FinanceGoalCard: React.FC<FinanceGoalCardProps> = ({
                 <div className="flex items-start justify-between mb-2">
                   <div className="flex-1">
                     <h4 className="font-medium text-foreground text-sm">
-                      {subgoal.title}
+                      {goalDisplayTitle(subgoal)}
                     </h4>
                     <p className="text-xs text-muted-foreground line-clamp-1">
-                      {subgoal.description}
+                      {goalDisplaySummary(subgoal)}
                     </p>
                   </div>
 

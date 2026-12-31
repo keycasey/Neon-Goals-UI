@@ -1,3 +1,4 @@
+import { goalDisplayTitle, goalDisplaySummary } from '@/lib/goalBrief';
 import { ProfileAvatar } from '@/components/auth/ProfileAvatar';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -398,10 +399,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ className, isGoalView = false 
                     </span>
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-sm text-foreground truncate">
-                        {goal.title}
+                        {goalDisplayTitle(goal)}
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
-                        {goal.description}
+                        {goalDisplaySummary(goal)}
                       </p>
                     </div>
                   </div>

@@ -1,3 +1,4 @@
+import { goalDisplayTitle, goalDisplaySummary } from '@/lib/goalBrief';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, Circle, Layers, ChevronRight } from 'lucide-react';
@@ -208,11 +209,11 @@ const SubgoalItem: React.FC<SubgoalItemProps> = ({ subgoal, index, onClick }) =>
             "text-sm font-medium block",
             isCompleted ? "text-muted-foreground line-through decoration-success/50" : "text-foreground"
           )}>
-            {subgoal.title}
+            {goalDisplayTitle(subgoal)}
           </span>
           {subgoal.description && (
             <span className="text-xs text-muted-foreground line-clamp-1">
-              {subgoal.description}
+              {goalDisplaySummary(subgoal)}
             </span>
           )}
         </div>

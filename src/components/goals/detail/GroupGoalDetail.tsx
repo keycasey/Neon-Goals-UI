@@ -1,3 +1,5 @@
+import { goalDisplayTitle } from '@/lib/goalBrief';
+import { GoalBriefDetails } from '../GoalBriefDetails';
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronRight, LayoutGrid, List } from 'lucide-react';
@@ -179,8 +181,8 @@ export const GroupGoalDetail: React.FC<GroupGoalDetailProps> = ({ goal }) => {
           {goal.icon || '📦'}
         </div>
         <span className="badge-info mb-2 inline-block">Group Goal</span>
-        <h1 className="font-heading text-3xl lg:text-4xl font-bold text-foreground">{goal.title}</h1>
-        <p className="text-lg text-muted-foreground mt-2">{goal.description}</p>
+        <h1 className="font-heading text-3xl lg:text-4xl font-bold text-foreground">{goalDisplayTitle(goal)} </h1>
+        <GoalBriefDetails goal={goal} />
       </motion.div>
 
       {/* Progress */}

@@ -1,3 +1,4 @@
+import { goalDisplayTitle } from '@/lib/goalBrief';
 import { useMemo, useState } from 'react';
 import { differenceInCalendarDays, format, isBefore, isSameDay, startOfDay } from 'date-fns';
 import { AlertTriangle, CalendarCheck2, Check, ChevronRight, Plus, Route, Sparkles, Target } from 'lucide-react';
@@ -118,7 +119,7 @@ export function TodayDashboard({ decisions }: { decisions?: React.ReactNode } = 
                     <div className="min-w-0 flex-1">
                       <p className="font-medium text-foreground">{task.title}</p>
                       <button onClick={() => selectGoal(goal.id)} className="mt-1 flex items-center gap-1 text-xs text-muted-foreground hover:text-primary">
-                        {goal.title}<ChevronRight className="h-3 w-3" />
+                        {goalDisplayTitle(goal)}<ChevronRight className="h-3 w-3" />
                       </button>
                     </div>
                     {overdue && <span className="rounded-full bg-destructive/10 px-2 py-1 text-xs text-destructive">{format(date, 'MMM d')}</span>}
@@ -145,7 +146,7 @@ export function TodayDashboard({ decisions }: { decisions?: React.ReactNode } = 
               <article key={goal.id} className="rounded-xl border border-border bg-card/70 p-4">
                 <button onClick={() => selectGoal(goal.id)} className="flex w-full items-start justify-between gap-3 text-left">
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-foreground">{goal.title}</p>
+                    <p className="truncate font-medium text-foreground">{goalDisplayTitle(goal)}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{deadlineCopy(goal)}</p>
                   </div>
                   <Target className="h-4 w-4 shrink-0 text-primary" />

@@ -1,3 +1,4 @@
+import { goalDisplayTitle, goalDisplaySummary } from '@/lib/goalBrief';
 import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
@@ -68,10 +69,10 @@ export const GroupGoalCard: React.FC<GroupGoalCardProps> = ({
             {/* Title and Stats */}
             <div className="flex-1 min-w-0">
               <h3 className="font-heading text-lg font-semibold mb-1 break-words">
-                {goal.title}
+                {goalDisplayTitle(goal)}
               </h3>
               <p className="text-sm text-muted-foreground line-clamp-2">
-                {goal.description}
+                {goalDisplaySummary(goal)}
               </p>
             </div>
 
@@ -126,7 +127,7 @@ export const GroupGoalCard: React.FC<GroupGoalCardProps> = ({
 
                   {/* Title */}
                   <span className="text-xs truncate flex-1">
-                    {subgoal.title}
+                    {goalDisplayTitle(subgoal)}
                   </span>
 
                   {/* Status */}
