@@ -52,11 +52,11 @@ function PilotPhase(){
     }
   }
 
-  return <section aria-label="Workroom pilot setup" className="space-y-3 border-t pt-4 text-sm">
-    <h4 className="font-heading font-bold">Workroom pilot setup</h4>
+  return <section aria-label="Discord team setup" className="space-y-3 border-t pt-4 text-sm">
+    <h4 className="font-heading font-bold">Discord team setup</h4>
     <p>Prepare the paired owner’s team and its verified Discord worker. This grants no project access.</p>
     {error&&<p role="status">{error}</p>}
-    {!state.teamPrepared?<Button variant="outline" disabled={busy} onClick={()=>void act('team')}>Prepare pilot team</Button>:
+    {!state.teamPrepared?<Button variant="outline" disabled={busy} onClick={()=>void act('team')}>Prepare Discord team</Button>:
       worker?<p role="status">Worker prepared. No project access was granted.</p>:
       <div className="space-y-2">
         <p>Team prepared. Confirm the private Discord lookup with the operator before preparing the worker.</p>
