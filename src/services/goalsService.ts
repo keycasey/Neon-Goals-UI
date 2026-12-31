@@ -6,7 +6,12 @@ type BackendItemData = Partial<ItemGoal> & {
   vehicleFilters?: Record<string, unknown>;
 };
 
+function neonStatus<T extends { status?: unknown }>(goal: T): T {
+  return goal.status === 'ready_to_review' ? { ...goal, status: 'active' } : goal;
+}
+
 interface BackendGoal extends Record<string, unknown> {
+  status?: unknown;
   id: string;
   type: GoalType;
   parentGoalId?: string;
@@ -20,6 +25,8 @@ interface BackendGoal extends Record<string, unknown> {
 // Transform backend response to frontend format
 function transformGoal(goal: BackendGoal, subgoals: Goal[] = []): Goal {
   if (!goal) throw new Error('Goal response was empty');
+  goal = neonStatus(goal);
+  subgoals = subgoals.map(neonStatus);
 
   // Flatten nested data based on goal type
   if (goal.type === 'item' && goal.itemData) {

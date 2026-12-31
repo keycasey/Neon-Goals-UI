@@ -17,6 +17,9 @@ import { decisionApi } from '@/features/decisions/api';
 import { decisionStateLabel, decisionTitle } from '@/features/decisions/decision-state';
 import type { Item } from '@/features/decisions/fixture';
 import type { DecisionRequest, DecisionWorkItem } from '@/features/decisions/contract';
+import { goalsService } from '@/services/goalsService';
+import { useGoalsStore } from '@/store/useGoalsStore';
+import type { WorkroomGoalItem } from '@/features/decisions/workroom-contract';
 import WorkroomEvidence from './WorkroomEvidence';
 
 export default function Workroom() {
@@ -28,6 +31,9 @@ export default function Workroom() {
 }
 const statusLane: Record<DecisionWorkItem['status'], Item['lane']> = {
   ready: 'Ready', in_progress: 'In progress', blocked: 'Waiting', completed: 'Done',
+};
+const goalStatusLane: Record<WorkroomGoalItem['status'], Item['lane']> = {
+  backlog: 'Ready', active: 'In progress', ready_to_review: 'Ready to review', completed: 'Done',
 };
 function DemoBoard() {
   const data = useDemoWorkroom();
@@ -45,21 +51,28 @@ function OwnerBoard({ owner }: { owner: string }) {
     decisions={decisions.data}
     decisionsPending={decisions.isPending}
     decisionsFailed={decisions.isError}
-    items={board.data?.items.map(item => ({
+    onReviewChange={async (id, status) => {
+      await goalsService.update(id, { status });
+      await Promise.all([board.refetch(), useGoalsStore.getState().fetchGoals()]);
+    }}
+    items={[...(board.data?.items.map(item => ({
       id: item.id, title: item.title, workerId: item.assignedWorkerId ?? undefined,
       points: item.points ?? 0,
       ...('projectId' in item ? {project: { id: item.projectId, epicId: item.epicId, pickupAcknowledged: item.pickupAcknowledged, estimated: item.points != null, title: item.projectTitle, issueNumber: item.issueNumber }, note: item.acceptance} : {}),
       lane: statusLane[item.status], decisionIds: item.decisionRequestIds,
-    })) ?? []}
+    })) ?? []), ...(board.data?.goalItems ?? []).map(goal => ({
+      id: goal.id, title: goal.title, points: 0, lane: goalStatusLane[goal.status], goalStatus: goal.status,
+    }))]}
     roster={board.data?.workers.map(worker => ({
       id: worker.workerId, name: worker.displayName, portraitUrl: worker.portraitUrl, capacity: worker.capacityPoints,
     })) ?? []}
     loading={board.isPending} retry={board.isError ? () => void board.refetch() : undefined} />;
 }
 type Worker = { id: string; name: string; capacity: number; portrait?: string; portraitUrl?: string | null };
-function Board({ items, roster, linkedEpics, demo, loading, retry, decisions, decisionsPending, decisionsFailed }: {
+function Board({ items, roster, linkedEpics, demo, loading, retry, decisions, decisionsPending, decisionsFailed, onReviewChange }: {
   linkedEpics?: ProjectBoardEpic[];
   items: Item[]; roster: Worker[]; demo?: boolean; loading?: boolean; retry?: () => void;
+  onReviewChange?: (id: string, status: 'active' | 'ready_to_review') => Promise<void>;
   decisions?: DecisionRequest[]; decisionsPending?: boolean; decisionsFailed?: boolean;
 }) {
   const sidebarOpen = useViewStore(state => state.sidebarOpen);
@@ -149,7 +162,7 @@ function Board({ items, roster, linkedEpics, demo, loading, retry, decisions, de
         <TaskRows active={taskView} items={visible} open={setDetailId}/>
 
       </>}
-      {!taskView && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Work item Kanban">
+      {!taskView && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Work item Kanban">
         {lanes.map(lane => {
           const group = visible.filter(item => item.lane === lane);
           return <section key={lane} aria-label={lane} className="min-w-0 rounded-xl border bg-muted/30 p-3">
@@ -162,8 +175,10 @@ function Board({ items, roster, linkedEpics, demo, loading, retry, decisions, de
                 return <article key={item.id} data-work-item-id={item.id} ref={focus === item.id ? target : undefined} tabIndex={focus === item.id ? -1 : undefined} aria-label={item.title} className={cn('relative scroll-mt-24 [overflow-wrap:anywhere] rounded-lg border bg-card p-3', focus === item.id && 'border-primary ring-1 ring-primary')}>
                   {focus === item.id && <p className="mb-1 text-xs font-medium text-primary">Linked work item</p>}
                   {item.project && <p className="mb-1 text-xs text-primary">{item.project.title}{item.project.issueNumber != null && <> · GitHub issue #{item.project.issueNumber}</>}</p>}
-                  <h3 className="text-sm font-medium">{demo || item.project ? <button className="text-left after:absolute after:inset-0 hover:underline" onClick={()=>setDetailId(item.id)}>{item.title}</button> : item.title}</h3>
-                  <p className="mt-1 text-xs text-muted-foreground"><span aria-hidden>{worker?.portrait} </span>{worker?.name ?? 'Unassigned'} · {item.project && !item.project.estimated ? 'Not estimated' : item.points + ' pts'}</p>
+                  <h3 className="text-sm font-medium">{item.goalStatus ? <Link className="hover:underline" to={`/goals/${encodeURIComponent(item.id)}`}>{item.title}</Link> : demo || item.project ? <button className="text-left after:absolute after:inset-0 hover:underline" onClick={()=>setDetailId(item.id)}>{item.title}</button> : item.title}</h3>
+                  {item.goalStatus && onReviewChange && (item.goalStatus === 'active' || item.goalStatus === 'ready_to_review') &&
+                    <ReviewControl id={item.id} reviewing={item.goalStatus === 'ready_to_review'} save={onReviewChange} />}
+                  {!item.goalStatus && <p className="mt-1 text-xs text-muted-foreground"><span aria-hidden>{worker?.portrait} </span>{worker?.name ?? 'Unassigned'} · {item.project && !item.project.estimated ? 'Not estimated' : item.points + ' pts'}</p>}
                   {item.project?.pickupAcknowledged !== undefined && <p className="mt-2 text-xs font-medium text-primary">
                     {item.project.pickupAcknowledged ? 'Pickup acknowledged' : 'Awaiting pickup'}
                   </p>}
@@ -192,4 +207,24 @@ function Board({ items, roster, linkedEpics, demo, loading, retry, decisions, de
       {demo && <Link to="/workroom?view=evidence" className="mt-6 inline-block text-sm text-muted-foreground underline">Waveshare evidence sample</Link>}
     </div>
   </main>;
+}
+
+function ReviewControl({ id, reviewing, save }: {
+  id: string;
+  reviewing: boolean;
+  save: (id: string, status: 'active' | 'ready_to_review') => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return <div className="mt-2">
+    <Button size="sm" variant="outline" disabled={busy} className="h-auto whitespace-normal text-xs"
+      onClick={async () => {
+        setBusy(true);
+        setFailed(false);
+        try { await save(id, reviewing ? 'active' : 'ready_to_review'); }
+        catch { setFailed(true); }
+        finally { setBusy(false); }
+      }}>{busy ? 'Saving…' : reviewing ? 'Return to in progress' : 'Mark ready to review'}</Button>
+    {failed && <p role="alert" className="mt-1 text-xs text-destructive">Could not update goal status.</p>}
+  </div>;
 }

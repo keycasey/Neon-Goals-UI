@@ -6,9 +6,9 @@ export const workers = [
   { id: 'neon', name: 'Neon', portrait: '✦', capacity: 20 },
   { id: 'chad', name: 'Chad', portrait: '◈', capacity: 20 },
 ];
-export const lanes = ['Ready', 'In progress', 'Waiting', 'Done'] as const;
+export const lanes = ['Ready', 'In progress', 'Waiting', 'Ready to review', 'Done'] as const;
 type Lane = typeof lanes[number];
-export type Item = { id: string; title: string; workerId?: string; points: number; lane: Lane; waitsFor?: string; decisionIds?: string[]; note?: string; project?: { id: string; estimated?: boolean; pickupAcknowledged?: boolean; epicId?: string; title: string; issueNumber: number | null } };
+export type Item = { id: string; title: string; workerId?: string; points: number; lane: Lane; goalStatus?: 'backlog' | 'active' | 'ready_to_review' | 'completed'; waitsFor?: string; decisionIds?: string[]; note?: string; project?: { id: string; estimated?: boolean; pickupAcknowledged?: boolean; epicId?: string; title: string; issueNumber: number | null } };
 
 const launchDecision = 'launch-scope';
 const templateDecision = 'launch-scope-draft';
@@ -44,7 +44,7 @@ const initialRequests: DecisionRequest[] = [
 ];
 
 const workStatus: Record<Lane, DecisionWorkItem['status']> = {
-  Ready: 'ready', 'In progress': 'in_progress', Waiting: 'blocked', Done: 'completed',
+  Ready: 'ready', 'In progress': 'in_progress', Waiting: 'blocked', 'Ready to review': 'in_progress', Done: 'completed',
 };
 
 type AnswerResult =
