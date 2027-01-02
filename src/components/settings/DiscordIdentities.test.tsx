@@ -53,3 +53,22 @@ it('renders a published Gang portrait without a referrer', async () => {
   expect(image.getAttribute('src')).toBe(avatarUrl);
   expect(image.getAttribute('referrerpolicy')).toBe('no-referrer');
 });
+
+it('shows subagents as workers on their parent conversation, never orchestrators', async () => {
+  const avatarUrl = 'https://goals.keycasey.com/gang/' + 'b'.repeat(64) + '/parent.png';
+  vi.spyOn(apiClient, 'get').mockResolvedValueOnce([{ guildId: '111111111111111111',
+    conversationId: '222222222222222222', role: 'orchestrator',
+    profiles: [{displayName:'One', avatarUrl}], subagents: [{displayName:'One 1', avatarUrl}] }]);
+  render(<DiscordIdentities />);
+  fireEvent.click(screen.getByRole('button'));
+  await screen.findByText('Subagent · Worker');
+  expect(screen.getAllByRole('link')).toHaveLength(2);
+  expect(screen.getByText(/2 assigned agents across 1 enrolled/)).toBeTruthy();
+  const search = screen.getByRole('searchbox');
+  fireEvent.change(search, {target:{value:'orchestrator'}});
+  expect(screen.queryByText('One 1')).toBeNull();
+  expect(screen.getByText('One')).toBeTruthy();
+  fireEvent.change(search, {target:{value:'subagent'}});
+  expect(screen.getByText('One 1')).toBeTruthy();
+  expect(screen.queryByText('One')).toBeNull();
+});

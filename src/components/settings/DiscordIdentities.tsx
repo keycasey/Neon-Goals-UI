@@ -12,7 +12,8 @@ const profile = z.object({
   ]),
 });
 const roster = z.array(z.object({
-  guildId: snowflake, conversationId: snowflake, profiles: z.array(profile).optional(), role: z.enum(['worker', 'orchestrator']),
+  guildId: snowflake, conversationId: snowflake, profiles: z.array(profile).optional(),
+  subagents: z.array(profile).optional(), role: z.enum(['worker', 'orchestrator']),
 }));
 
 function IdentityList() {
@@ -32,19 +33,22 @@ function IdentityList() {
   const needle = query.trim().toLowerCase();
   const identities = rows.flatMap(row => {
     const profiles: Array<z.infer<typeof profile> | null> = row.profiles?.length ? row.profiles : [null];
-    return profiles.map(agent => ({ ...row, agent }));
+    return [
+      ...profiles.map(agent => ({ ...row, agent, subagent: false })),
+      ...(row.subagents ?? []).map(agent => ({ ...row, agent, subagent: true, role: 'worker' as const })),
+    ];
   });
-  const matches = identities.filter(({ agent, conversationId, role }) =>
-    [agent?.displayName, conversationId, role].some(value => value?.toLowerCase().includes(needle)));
+  const matches = identities.filter(({ agent, conversationId, role, subagent }) =>
+    [agent?.displayName, conversationId, role, subagent ? 'subagent' : undefined].some(value => value?.toLowerCase().includes(needle)));
   return <div className="space-y-2 text-sm">
     <p>{identities.filter(row => row.agent).length} assigned agents across {rows.length} enrolled conversations.
-      Roles shown are for the conversation. Enrollment alone does not give tool access.</p>
+      Subagents are always workers. Enrollment alone does not give tool access.</p>
     <input type="search" aria-label="Filter Discord identities" placeholder="Agent name, channel or thread ID, or role"
       className="w-full rounded-md border bg-background px-3 py-2" value={query} onChange={e => setQuery(e.target.value)} />
     {!matches.length && <p>No matching identities.</p>}
     <ul className="max-h-80 overflow-y-auto divide-y">
-      {matches.map(({ guildId, conversationId, role, agent }) => <li
-        key={[guildId, conversationId, agent?.displayName].join(':')}
+      {matches.map(({ guildId, conversationId, role, agent, subagent }) => <li
+        key={[guildId, conversationId, subagent, agent?.displayName].join(':')}
         className="flex flex-wrap items-center justify-between gap-2 py-2">
         <div className="flex items-center gap-2">
           {agent && <img src={agent.avatarUrl} alt="" loading="lazy" referrerPolicy="no-referrer"
@@ -55,7 +59,7 @@ function IdentityList() {
               href={'https://discord.com/channels/' + guildId + '/' + conversationId}>Discord · {conversationId}</a>
           </div>
         </div>
-        <span>{role === 'orchestrator' ? 'Orchestrator' : 'Worker'}</span>
+        <span>{subagent ? 'Subagent · Worker' : role === 'orchestrator' ? 'Orchestrator' : 'Worker'}</span>
       </li>)}
     </ul>
   </div>;
